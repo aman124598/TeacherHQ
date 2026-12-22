@@ -59,11 +59,6 @@ export const getAllUsers = async (organizationId?: string): Promise<UserData[]> 
       : await getDocs(usersRef);
     console.log('Fetched users from Firebase:', snapshot.docs.length);
 
-    // Log each user for debugging
-    snapshot.docs.forEach(d => {
-      console.log('User found:', d.id, d.data().email);
-    });
-
     return snapshot.docs.map(d => ({
       uid: d.id,
       ...d.data()

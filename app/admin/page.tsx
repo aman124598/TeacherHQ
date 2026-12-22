@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { getAllTeachers, getAllUsers, getAllTasks, TaskData } from "@/lib/firebase/firestore"
+import { getAllUsers, getAllTasks, TaskData } from "@/lib/firebase/firestore"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Users, Calendar, CheckSquare, Clock, ArrowRight, BarChart4, TrendingUp, Zap, AlertCircle, Building2, Layers, CheckCircle2 } from "lucide-react"
 import { useAuth } from "@/lib/firebase/AuthContext"
@@ -32,25 +32,21 @@ export default function AdminDashboard() {
         return
       }
 
-      const [users, teachers, tasks] = await Promise.all([
+      const [users, tasks] = await Promise.all([
         getAllUsers(organization.id),
-        getAllTeachers(organization.id),
         getAllTasks(organization.id)
       ])
 
       // --- Hierarchical Filtering ---
       let filteredUsers = users;
-      let filteredTeachers = teachers;
       let filteredTasks = tasks;
 
       if (userData?.organizationRole === 'branch_admin' && userData.branchId) {
         filteredUsers = users.filter(u => u.branchId === userData.branchId);
-        filteredTeachers = teachers.filter(t => t.branchId === userData.branchId);
         const branchTeacherIds = new Set(filteredUsers.map(u => u.uid));
         filteredTasks = tasks.filter(t => t.assignedTo === 'all' || branchTeacherIds.has(t.assignedTo));
       } else if (userData?.organizationRole === 'hod' && userData.departmentId) {
         filteredUsers = users.filter(u => u.departmentId === userData.departmentId);
-        filteredTeachers = teachers.filter(t => t.departmentId === userData.departmentId);
         const deptTeacherIds = new Set(filteredUsers.map(u => u.uid));
         filteredTasks = tasks.filter(t => t.assignedTo === 'all' || deptTeacherIds.has(t.assignedTo));
       }
@@ -60,13 +56,13 @@ export default function AdminDashboard() {
 
       setStats({
         totalUsers: filteredUsers.length,
-        totalTeachers: filteredTeachers.length,
+        totalTeachers: filteredUsers.filter(user => user.role === "teacher").length,
         pendingTasks: pendingTasks.length,
         completedTasks: completedTasks.length
       })
 
       // Get 5 most recent tasks
-      setRecentTasks(filteredTasks.slice(0, 5))
+      setRecentTasks([...filteredTasks].sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0)).slice(0, 5))
       setLoading(false)
     }
     loadStats()
@@ -160,39 +156,23 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-8">
-      {/* Header */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 p-8 text-white">
-        <div className="relative z-10">
-          <h1 className="text-3xl md:text-4xl font-bold mb-2">
-            Admin Dashboard
-          </h1>
-          <p className="text-white/80 text-lg">
-            Welcome back! Here's an overview of the {userData?.organizationRole === 'admin' ? 'Institution' :
-              userData?.organizationRole === 'branch_admin' ? currentBranch?.name :
-                currentDepartment?.name} attendance system.
-          </p>
-          <div className="flex gap-3 mt-4">
-            {userData?.organizationRole === 'branch_admin' ? (
-              <div className="flex items-center gap-2 px-3 py-1 bg-white/20 rounded-full text-xs font-medium backdrop-blur-md">
-                <Building2 className="w-4 h-4" /> Branch: {currentBranch?.name}
-              </div>
-            ) : userData?.organizationRole === 'hod' ? (
-              <div className="flex items-center gap-2 px-3 py-1 bg-white/20 rounded-full text-xs font-medium backdrop-blur-md">
-                <Layers className="w-4 h-4" /> Department: {currentDepartment?.name}
-              </div>
-            ) : null}
-          </div>
+      <header className="flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-[#292664] p-6 text-white sm:p-8">
+        <div>
+          <p className="mb-2 text-sm text-indigo-100">{currentDepartment?.name || currentBranch?.name || organization?.name}</p>
+          <h1 className="text-3xl font-semibold tracking-tight">Admin overview</h1>
+          <p className="mt-2 text-sm text-indigo-100">{stats.pendingTasks} pending tasks ? {stats.completedTasks} completed</p>
         </div>
-        <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full blur-3xl transform translate-x-1/2 -translate-y-1/2"></div>
-        <div className="absolute bottom-0 left-0 w-48 h-48 bg-white/10 rounded-full blur-3xl transform -translate-x-1/2 translate-y-1/2"></div>
-      </div>
-
+        <div className="flex flex-wrap gap-3">
+          <Button asChild className="rounded-xl bg-white text-indigo-950 hover:bg-indigo-50"><Link href="/admin/attendance">Attendance records</Link></Button>
+          <Button asChild className="rounded-xl bg-indigo-500 text-white hover:bg-indigo-600"><Link href="/admin/tasks">Manage tasks</Link></Button>
+        </div>
+      </header>
       {/* Stat Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         {statCards.map((card, i) => (
-          <Card key={i} className="hover-card group border-0 shadow-lg dark:bg-slate-800/80 overflow-hidden">
-            <div className={`h-1 bg-gradient-to-r ${card.gradient}`}></div>
-            <CardContent className="pt-6">
+          <Card key={i} className="group rounded-2xl shadow-sm dark:bg-slate-800/80 overflow-hidden">
+
+            <CardContent className="p-4">
               <div className="flex justify-between items-start mb-4">
                 <div>
                   <p className="text-sm font-medium text-muted-foreground">{card.title}</p>
@@ -200,7 +180,7 @@ export default function AdminDashboard() {
                     {loading ? "..." : card.value}
                   </h3>
                 </div>
-                <div className={`p-3 rounded-xl bg-gradient-to-br ${card.gradient} shadow-lg group-hover:scale-110 transition-transform`}>
+                <div className={`hidden md:block p-2 rounded-xl bg-gradient-to-br ${card.gradient} group-hover:scale-110 transition-transform`}>
                   <card.icon className="w-6 h-6 text-white" />
                 </div>
               </div>

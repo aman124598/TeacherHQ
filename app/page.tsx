@@ -1,6 +1,7 @@
 "use client"
 
 import type React from "react"
+import Campus from "@/components/campus"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { AlertCircle, BookOpen, MapPin, School, Mail, Lock, Eye, EyeOff } from "lucide-react"
+import { AlertCircle, School, Mail, Lock, Eye, EyeOff } from "lucide-react"
 import { signInWithEmail, signInWithGoogle } from "@/lib/firebase/auth"
 import { useAuth } from "@/lib/firebase/AuthContext"
 
@@ -26,7 +27,7 @@ export default function LoginPage() {
     setError("")
     setIsLoading(true)
 
-    const result = await signInWithEmail(email, password)
+    const result = await signInWithEmail(email.trim(), password)
 
     if (result.success) {
       router.push("/dashboard")
@@ -60,144 +61,26 @@ export default function LoginPage() {
   }
 
   if (authLoading) {
-    return (
-      <div className="min-h-screen flex flex-col md:flex-row overflow-hidden bg-gradient-to-br from-gray-50 to-blue-50/30 dark:from-slate-900 dark:to-slate-800">
-        <div className="hidden md:flex md:w-1/2 bg-gradient-blue relative items-center justify-center p-12 overflow-hidden">
-          <div className="absolute inset-0 opacity-20">
-            <div className="absolute top-10 left-10 h-72 w-72 rounded-full bg-white/80 blur-3xl skeleton" />
-            <div className="absolute bottom-20 right-20 h-96 w-96 rounded-full bg-purple-300/80 blur-3xl skeleton" style={{ animationDelay: '1s' }} />
-          </div>
-
-          <div className="max-w-lg text-white relative z-10 w-full space-y-6">
-            <div className="h-20 w-20 rounded-3xl skeleton" />
-            <div className="space-y-4">
-              <div className="h-10 w-4/5 rounded-2xl skeleton" />
-              <div className="h-4 w-full rounded-full skeleton" />
-              <div className="h-4 w-11/12 rounded-full skeleton" />
-              <div className="h-4 w-4/5 rounded-full skeleton" />
-            </div>
-            <div className="space-y-4">
-              <div className="flex items-start gap-3 rounded-2xl bg-white/10 p-4 skeleton">
-                <div className="h-6 w-6 rounded-full skeleton" />
-                <div className="flex-1 space-y-3">
-                  <div className="h-4 w-40 rounded-full skeleton" />
-                  <div className="h-3 w-11/12 rounded-full skeleton" />
-                </div>
-              </div>
-              <div className="flex items-start gap-3 rounded-2xl bg-white/10 p-4 skeleton">
-                <div className="h-6 w-6 rounded-full skeleton" />
-                <div className="flex-1 space-y-3">
-                  <div className="h-4 w-32 rounded-full skeleton" />
-                  <div className="h-3 w-10/12 rounded-full skeleton" />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex-1 flex items-center justify-center p-6 md:p-12 bg-gradient-to-br from-gray-50 to-blue-50/30 dark:from-slate-900 dark:to-slate-800 relative">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-purple opacity-10 rounded-full blur-3xl"></div>
-          <div className="absolute bottom-0 left-0 w-64 h-64 bg-gradient-teal opacity-10 rounded-full blur-3xl"></div>
-
-          <div className="w-full max-w-md rounded-3xl border border-white/70 bg-white/85 p-6 shadow-premium backdrop-blur-sm dark:border-slate-700/70 dark:bg-slate-800/90 space-y-6">
-            <div className="flex justify-center">
-              <div className="h-16 w-16 rounded-2xl skeleton" />
-            </div>
-            <div className="space-y-3">
-              <div className="h-8 w-40 mx-auto rounded-full skeleton" />
-              <div className="h-4 w-48 mx-auto rounded-full skeleton" />
-            </div>
-
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <div className="h-4 w-24 rounded-full skeleton" />
-                <div className="h-11 w-full rounded-2xl skeleton" />
-              </div>
-              <div className="space-y-2">
-                <div className="h-4 w-20 rounded-full skeleton" />
-                <div className="h-11 w-full rounded-2xl skeleton" />
-              </div>
-              <div className="flex justify-end">
-                <div className="h-4 w-24 rounded-full skeleton" />
-              </div>
-              <div className="h-11 w-full rounded-2xl skeleton" />
-            </div>
-
-            <div className="relative py-2">
-              <div className="h-px w-full bg-slate-200 dark:bg-slate-700" />
-            </div>
-
-            <div className="h-11 w-full rounded-2xl skeleton" />
-
-            <div className="space-y-3">
-              <div className="h-4 w-40 mx-auto rounded-full skeleton" />
-              <div className="h-4 w-28 mx-auto rounded-full skeleton" />
-            </div>
-          </div>
-        </div>
-      </div>
-    )
+    return <div role="status" className="grid min-h-screen place-items-center bg-[#292664] text-white">
+      <div className="flex animate-pulse items-center gap-3 text-2xl font-bold"><School /> TeacherHQ</div>
+    </div>
   }
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row overflow-hidden">
-      {/* Left side - Enhanced Gradient Hero */}
-      <div className="hidden md:flex md:w-1/2 bg-gradient-blue relative items-center justify-center p-12 overflow-hidden">
-        {/* Animated background elements */}
-        <div className="absolute inset-0 opacity-20">
-          <div className="absolute top-10 left-10 w-72 h-72 bg-white rounded-full blur-3xl animate-pulse"></div>
-          <div className="absolute bottom-20 right-20 w-96 h-96 bg-purple-300 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }}></div>
+      <aside className="relative flex flex-col justify-between overflow-hidden bg-[#292664] text-white md:w-1/2">
+        <div className="p-6 md:p-12 lg:p-16">
+          <div className="flex items-center gap-3 text-2xl font-bold tracking-tight"><School /> TeacherHQ</div>
+          <h1 className="mt-10 hidden text-5xl font-semibold tracking-tight md:block lg:text-6xl">Your day on campus.</h1>
+          <p className="mt-5 hidden max-w-sm text-lg text-indigo-100 md:block">Check in, plan your classes and keep track of attendance.</p>
         </div>
-
-        <div className="max-w-lg text-white relative z-10 animate-slide-in-left">
-          <div className="mb-8">
-            <School className="h-20 w-20 mb-6 float-animation drop-shadow-2xl" />
-          </div>
-          <h1 className="text-4xl md:text-5xl font-extrabold mb-6 leading-tight">
-            Teacher Attendance System
-          </h1>
-          <p className="text-lg text-white/90 mb-10 leading-relaxed">
-            A smart location-based attendance system that allows teachers to mark their attendance digitally when they're
-            within the college premises.
-          </p>
-          <div className="space-y-6">
-            <div className="flex items-start glass-effect rounded-xl p-4 hover-lift">
-              <MapPin className="h-6 w-6 mr-3 mt-1 text-white flex-shrink-0" />
-              <div>
-                <h3 className="font-semibold text-lg mb-1">Location Verification</h3>
-                <p className="text-sm text-white/80 leading-relaxed">Uses GPS to verify you're within 700 meters of the college campus</p>
-              </div>
-            </div>
-            <div className="flex items-start glass-effect rounded-xl p-4 hover-lift">
-              <BookOpen className="h-6 w-6 mr-3 mt-1 text-white flex-shrink-0" />
-              <div>
-                <h3 className="font-semibold text-lg mb-1">Digital Records</h3>
-                <p className="text-sm text-white/80 leading-relaxed">View your schedule, attendance statistics, and manage daily tasks</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Right side - Enhanced Login Form */}
-      <div className="flex-1 flex items-center justify-center p-6 md:p-12 bg-gradient-to-br from-gray-50 to-blue-50/30 dark:from-slate-900 dark:to-slate-800 relative">
-        {/* Decorative elements */}
-        <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-purple opacity-10 rounded-full blur-3xl"></div>
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-gradient-teal opacity-10 rounded-full blur-3xl"></div>
-
-        <Card className="w-full max-w-md shadow-premium border-0 dark:border dark:border-slate-700 animate-slide-in-right backdrop-blur-sm bg-white/95 dark:bg-slate-800/95 relative z-10">
-          <CardHeader className="space-y-2 pb-4">
-            <div className="flex justify-center mb-2">
-              <div className="p-3 bg-gradient-blue rounded-2xl shadow-lg">
-                <School className="h-10 w-10 text-white" />
-              </div>
-            </div>
-            <CardTitle className="text-3xl font-bold text-center text-purple-700 dark:text-white">
-              Welcome Back
-            </CardTitle>
-            <CardDescription className="text-center text-base dark:text-slate-400">
-              Sign in to access your account
-            </CardDescription>
+        <Campus className="absolute bottom-0 right-0 w-28 md:static md:w-full" />
+      </aside>
+      <div className="flex flex-1 items-center justify-center bg-background px-2 py-8">
+        <Card className="w-full max-w-md border-0 bg-transparent shadow-none">
+          <CardHeader>
+            <CardTitle className="text-3xl font-bold tracking-tight">Welcome back</CardTitle>
+            <CardDescription>Sign in to your TeacherHQ workspace.</CardDescription>
           </CardHeader>
           <CardContent className="pb-4">
             <form onSubmit={handleEmailLogin} className="space-y-4">
@@ -215,7 +98,7 @@ export default function LoginPage() {
                 <div className="relative">
                   <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
                   <Input
-                    id="email"
+                    id="email" autoComplete="username"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -233,7 +116,7 @@ export default function LoginPage() {
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
                   <Input
-                    id="password"
+                    id="password" autoComplete="current-password"
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -243,6 +126,7 @@ export default function LoginPage() {
                   />
                   <button
                     type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
                   >
@@ -259,7 +143,7 @@ export default function LoginPage() {
 
               <Button
                 type="submit"
-                className="w-full h-11 bg-gradient-blue hover:opacity-90 text-white font-semibold shadow-lg hover:shadow-xl transition-all duration-300 btn-glow text-base"
+                className="w-full h-11 bg-indigo-700 hover:bg-indigo-800 hover:opacity-90 text-white font-semibold shadow-lg hover:shadow-xl transition-all duration-300 btn-glow text-base"
                 disabled={isLoading}
               >
                 {isLoading ? (

@@ -1,5 +1,6 @@
 "use client"
 
+import Papa from "papaparse"
 import { useEffect, useMemo, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -38,7 +39,6 @@ import {
 } from "lucide-react"
 import Link from "next/link"
 import { getAllUsers, getAllAttendance } from "@/lib/firebase/firestore"
-import { UserData } from "@/lib/firebase/auth"
 import { useAuth } from "@/lib/firebase/AuthContext"
 
 interface AttendanceRecord {
@@ -63,10 +63,8 @@ interface AttendanceRecord {
 }
 
 export default function AdminAttendancePage() {
-  const { organization } = useAuth()
+  const { organization, userData } = useAuth()
   const [loading, setLoading] = useState(true)
-  const [users, setUsers] = useState<UserData[]>([])
-  const [attendance, setAttendance] = useState<AttendanceRecord[]>([])
   const [searchTerm, setSearchTerm] = useState("")
   const [dateFilter, setDateFilter] = useState<string>("all")
   const [statusFilter, setStatusFilter] = useState<string>("all")
@@ -77,14 +75,12 @@ export default function AdminAttendancePage() {
 
   useEffect(() => {
     loadData()
-  }, [organization?.id])
+  }, [organization?.id, userData?.organizationRole, userData?.branchId, userData?.departmentId])
 
   const loadData = async () => {
     setLoading(true)
     try {
       if (!organization?.id) {
-        setUsers([])
-        setAttendance([])
         setFlattenedRecords([])
         setLoading(false)
         return
@@ -95,14 +91,14 @@ export default function AdminAttendancePage() {
         getAllAttendance(organization.id)
       ])
 
-      setUsers(usersData)
-      setAttendance(attendanceData as any)
 
       // Flatten records for table display
       const usersById = new Map(usersData.map(user => [user.uid, user]))
       const flattened: any[] = []
         ; (attendanceData as AttendanceRecord[]).forEach((att) => {
           const user = usersById.get(att.id)
+          if (userData?.organizationRole === "branch_admin" && (!userData.branchId || user?.branchId !== userData.branchId)) return
+          if (userData?.organizationRole === "hod" && (!userData.departmentId || user?.departmentId !== userData.departmentId)) return
           if (att.records && Array.isArray(att.records)) {
             att.records.forEach((record: any) => {
               flattened.push({
@@ -193,6 +189,18 @@ export default function AdminAttendancePage() {
     return "N/A"
   }
 
+  function downloadRecords() {
+    const csv = Papa.unparse(filteredRecords.map(row => ({
+      Teacher: row.userName, Email: row.userEmail, Date: row.date,
+      Time: formatTime(row.timeIn, row.timestamp), Status: row.status,
+    })), { escapeFormulae: true })
+    const link = document.createElement("a")
+    link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }))
+    link.download = "attendance-" + new Date().toISOString().slice(0, 10) + ".csv"
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -206,11 +214,15 @@ export default function AdminAttendancePage() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-bold tracking-tight">
             Attendance Records
           </h1>
-          <p className="text-muted-foreground mt-1">View and manage all teacher attendance with timestamps</p>
+          <p className="text-muted-foreground mt-1">Filter by teacher, date or status. Exports include all matching pages.</p>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <Button disabled={!filteredRecords.length} onClick={downloadRecords} className="bg-indigo-700 text-white hover:bg-indigo-800">
+          <Download className="mr-2 h-4 w-4" /> Export CSV ({filteredRecords.length})
+        </Button>
         <Button
           onClick={handleRefresh}
           variant="outline"
@@ -220,13 +232,14 @@ export default function AdminAttendancePage() {
           <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
           Refresh
         </Button>
+        </div>
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        <Card className="dark:bg-slate-800/50 rounded-2xl shadow-sm">
           <CardContent className="pt-6">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <div className="p-3 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500">
                 <Calendar className="h-5 w-5 text-white" />
               </div>
@@ -238,9 +251,9 @@ export default function AdminAttendancePage() {
           </CardContent>
         </Card>
 
-        <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+        <Card className="dark:bg-slate-800/50 rounded-2xl shadow-sm">
           <CardContent className="pt-6">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <div className="p-3 rounded-xl bg-gradient-to-br from-green-500 to-emerald-500">
                 <TrendingUp className="h-5 w-5 text-white" />
               </div>
@@ -252,9 +265,9 @@ export default function AdminAttendancePage() {
           </CardContent>
         </Card>
 
-        <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+        <Card className="dark:bg-slate-800/50 rounded-2xl shadow-sm">
           <CardContent className="pt-6">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <div className="p-3 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500">
                 <CheckCircle2 className="h-5 w-5 text-white" />
               </div>
@@ -266,9 +279,9 @@ export default function AdminAttendancePage() {
           </CardContent>
         </Card>
 
-        <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+        <Card className="dark:bg-slate-800/50 rounded-2xl shadow-sm">
           <CardContent className="pt-6">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               <div className="p-3 rounded-xl bg-gradient-to-br from-orange-500 to-red-500">
                 <Users className="h-5 w-5 text-white" />
               </div>
@@ -282,7 +295,7 @@ export default function AdminAttendancePage() {
       </div>
 
       {/* Filters */}
-      <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+      <Card className="dark:bg-slate-800/50 rounded-2xl shadow-sm">
         <CardContent className="pt-6">
           <div className="flex flex-col md:flex-row gap-4">
             <div className="flex-1 relative">
@@ -322,7 +335,7 @@ export default function AdminAttendancePage() {
       </Card>
 
       {/* Attendance Table */}
-      <Card className="dark:bg-slate-800/50 border-0 shadow-lg overflow-hidden">
+      <Card className="dark:bg-slate-800/50 rounded-2xl shadow-sm overflow-hidden">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Clock className="h-5 w-5 text-blue-500" />
