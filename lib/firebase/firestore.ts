@@ -1,5 +1,7 @@
 import { attendanceSummary, commitAttendance, type AttendanceEntry } from './attendance'
 import {
+  documentId,
+  runTransaction,
   getFirestore,
   onSnapshot,
   collection,
@@ -13,10 +15,11 @@ import {
   addDoc,
   deleteDoc,
   Timestamp,
-  Firestore
+  type Firestore
 } from 'firebase/firestore';
 import { getFirebaseApp } from './config';
-import { UserData } from './auth';
+import type { AdminScope } from "../admin-scope"
+import type { UserData } from './auth';
 
 // Initialize Firestore - simple approach
 let firestoreInstance: Firestore | null = null;
@@ -27,6 +30,53 @@ const getDb = (): Firestore => {
   }
   return firestoreInstance;
 };
+
+// Admin pages use the same roster for counts, reports and schedule assignment.
+export async function adminRoster(scope: AdminScope) {
+  const filters = [where("organizationId", "==", scope.organizationId)]
+  if (scope.branchId) filters.push(where("branchId", "==", scope.branchId))
+  if (scope.departmentId) filters.push(where("departmentId", "==", scope.departmentId))
+  const result = await getDocs(query(collection(getDb(), "users"), ...filters))
+  return result.docs.map(row => ({ ...row.data(), uid: row.id } as UserData))
+}
+
+export async function adminRecords(scope: AdminScope) {
+  const users = await adminRoster(scope)
+  const attendance = collection(getDb(), "attendance")
+  const org = where("organizationId", "==", scope.organizationId)
+  if (scope.kind === "organization") {
+    const members = new Set(users.map(member => member.uid))
+    const result = await getDocs(query(attendance, org))
+    const records = result.docs.filter(row => members.has(row.id)).map(row => {
+      const summary = attendanceSummary(row.data())
+      return { ...summary, id: row.id, records: summary.history }
+    })
+    return { users, records }
+  }
+  const records = []
+  // A member can move branches. Use the current roster rather than old check-in metadata.
+  for (let index = 0; index < users.length; index += 30) {
+    const ids = users.slice(index, index + 30).map(member => member.uid)
+    const result = await getDocs(query(attendance, org, where(documentId(), "in", ids)))
+    for (const row of result.docs) {
+      const summary = attendanceSummary(row.data())
+      records.push({ ...summary, id: row.id, records: summary.history })
+    }
+  }
+  return { users, records }
+}
+
+export async function adminQueue(organizationId: string) {
+  const pending = async (name: string) => getDocs(query(collection(getDb(), name),
+    where("organizationId", "==", organizationId), where("status", "==", "pending")))
+  const [tasks, leaves] = await Promise.all([pending("tasks"), pending("leaves")])
+  return {
+    tasks: tasks.docs.map(row => ({ ...row.data(), id: row.id } as TaskData))
+      .sort((a, b) => (a.dueDate?.seconds ?? Infinity) - (b.dueDate?.seconds ?? Infinity)),
+    leaves: leaves.docs.map(row => ({ ...row.data(), id: row.id } as LeaveData))
+      .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+  }
+}
 
 // --- User Management ---
 
@@ -40,12 +90,11 @@ export const getAllTeachers = async (organizationId?: string): Promise<UserData[
     const snapshot = await getDocs(q);
     console.log('Fetched teachers from Firebase:', snapshot.docs.length);
     return snapshot.docs.map(d => ({
-      uid: d.id,
-      ...d.data()
+      ...d.data(),
+      uid: d.id
     } as UserData));
   } catch (error) {
-    console.error('Error fetching teachers:', error);
-    return [];
+    throw error;
   }
 };
 
@@ -60,8 +109,8 @@ export const getAllUsers = async (organizationId?: string): Promise<UserData[]> 
     console.log('Fetched users from Firebase:', snapshot.docs.length);
 
     return snapshot.docs.map(d => ({
-      uid: d.id,
-      ...d.data()
+      ...d.data(),
+      uid: d.id
     } as UserData));
   } catch (error) {
     console.error('Error fetching all users:', error);
@@ -105,19 +154,14 @@ export interface ScheduleData {
 }
 
 export const getTeacherSchedule = async (userId: string): Promise<ScheduleData | null> => {
-  try {
-    const db = getDb();
-    const docRef = doc(db, 'schedules', userId);
-    const docSnap = await getDoc(docRef);
+  const db = getDb();
+  const docRef = doc(db, 'schedules', userId);
+  const docSnap = await getDoc(docRef);
 
-    if (docSnap.exists()) {
-      return docSnap.data() as ScheduleData;
-    }
-    return null;
-  } catch (error) {
-    console.error('Error fetching schedule:', error);
-    return null;
+  if (docSnap.exists()) {
+    return docSnap.data() as ScheduleData;
   }
+  return null;
 };
 
 export const updateTeacherSchedule = async (userId: string, scheduleData: any) => {
@@ -166,20 +210,14 @@ export const createTask = async (task: Omit<TaskData, 'id' | 'createdAt'>) => {
   }
 };
 
-export const getTasksForUser = async (userId: string, organizationId?: string | null): Promise<TaskData[]> => {
-  try {
-    const db = getDb();
-    const tasksRef = collection(db, 'tasks');
-    const q = organizationId
-      ? query(tasksRef, where('organizationId', '==', organizationId), where('assignedTo', 'in', [userId, 'all']))
-      : query(tasksRef, where('assignedTo', '==', userId));
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map(d => ({ id: d.id, ...d.data() } as TaskData));
-  } catch (error) {
-    console.error('Error fetching tasks:', error);
-    return [];
-  }
-};
+export function watchAssignedTasks(userId: string, organizationId: string, onChange: (tasks: TaskData[]) => void, onError: (error: Error) => void) {
+  const assigned = query(collection(getDb(), "tasks"), where("organizationId", "==", organizationId),
+    where("assignedTo", "in", [userId, "all"]))
+  return onSnapshot(assigned, result => {
+    const tasks = result.docs.map(row => ({ ...row.data(), id: row.id } as TaskData))
+    onChange(tasks.filter(task => task.status === "pending"))
+  }, onError)
+}
 
 // --- Statistics ---
 
@@ -189,11 +227,12 @@ export function watchAttendance(userId: string, onChange: (stats: ReturnType<typ
   }, onError)
 }
 
-export const getAttendanceStats = async (userId: string) => {
+export const getAttendanceStats = async (userId: string, organizationId?: string) => {
   try {
     const db = getDb();
     const docRef = doc(db, 'attendance', userId);
     const docSnap = await getDoc(docRef);
+    if (organizationId && docSnap.exists() && docSnap.data().organizationId !== organizationId) return null;
     return attendanceSummary(docSnap.data());
   } catch (error) {
     console.error('Error fetching stats:', error);
@@ -264,16 +303,11 @@ export interface TodoData {
 }
 
 export const getUserTodos = async (userId: string): Promise<TodoData[]> => {
-  try {
-    const db = getDb();
-    const todosRef = collection(db, 'todos');
-    const q = query(todosRef, where('userId', '==', userId));
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map(d => ({ id: d.id, ...d.data() } as TodoData));
-  } catch (error) {
-    console.error('Error fetching todos:', error);
-    return [];
-  }
+  const db = getDb();
+  const todosRef = collection(db, 'todos');
+  const q = query(todosRef, where('userId', '==', userId));
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map(d => ({ id: d.id, ...d.data() } as TodoData));
 };
 
 export const addUserTodo = async (todo: Omit<TodoData, 'id' | 'createdAt'>) => {
@@ -329,20 +363,46 @@ export const updateUser = async (userId: string, data: Partial<UserData>) => {
   }
 };
 
-export const deleteUser = async (userId: string) => {
+export async function saveMember(orgId: string, member: UserData, changes: Pick<UserData, "displayName" | "teacherId" | "branchId" | "departmentId" | "department" | "organizationRole">) {
+  const db = getDb()
+  const ref = doc(db, "users", member.uid)
   try {
-    const db = getDb();
-    // Delete user document
-    const userRef = doc(db, 'users', userId);
-    await deleteDoc(userRef);
+    await runTransaction(db, async tx => {
+      const current = (await tx.get(ref)).data()
+      if (!current || current.organizationId !== orgId || current.organizationRole !== member.organizationRole ||
+          current.branchId !== member.branchId || current.departmentId !== member.departmentId) {
+        throw new Error("Membership changed. Refresh the directory.")
+      }
+      const branch = changes.branchId ? doc(db, "organizations", orgId, "branches", changes.branchId) : null
+      const department = branch && changes.departmentId ? doc(branch, "departments", changes.departmentId) : null
+      if (branch && !(await tx.get(branch)).exists()) throw new Error("Branch unavailable")
+      if (department && !(await tx.get(department)).exists()) throw new Error("Department unavailable")
+      if (branch && member.branchId !== changes.branchId) tx.update(branch, { updatedAt: Timestamp.now() })
+      if (department && member.departmentId !== changes.departmentId) tx.update(department, { updatedAt: Timestamp.now() })
+      tx.update(ref, changes)
+    })
+    return { success: true }
+  } catch (error) { return { success: false, error } }
+}
 
-    // Also delete related data
-    const scheduleRef = doc(db, 'schedules', userId);
-    await deleteDoc(scheduleRef).catch(() => { });
-
-    const attendanceDocRef = doc(db, 'attendance', userId);
-    await deleteDoc(attendanceDocRef).catch(() => { });
-
+export const deleteUser = async (userId: string, organizationId: string) => {
+  try {
+    const db = getDb()
+    const user = doc(db, "users", userId)
+    const organization = doc(db, "organizations", organizationId)
+    const attendance = doc(db, "attendance", userId)
+    await runTransaction(db, async transaction => {
+      const member = (await transaction.get(user)).data()
+      const org = (await transaction.get(organization)).data()
+      if (!org || member?.organizationId !== organizationId || org.adminId === userId ||
+          member.organizationRole === "admin" || member.role === "admin") throw new Error("Protected account")
+      const history = (await transaction.get(attendance)).data()
+      if (history && history.organizationId !== organizationId) throw new Error("Attendance belongs to another organization")
+      transaction.delete(user)
+      transaction.delete(doc(db, "schedules", userId))
+      if (history) transaction.delete(attendance)
+      transaction.update(organization, { memberCount: Math.max(0, (org.memberCount ?? 1) - 1), updatedAt: Timestamp.now() })
+    })
     return { success: true };
   } catch (error) {
     console.error('Error deleting user:', error);
@@ -356,7 +416,7 @@ export const getUserById = async (userId: string): Promise<UserData | null> => {
     const docRef = doc(db, 'users', userId);
     const docSnap = await getDoc(docRef);
     if (docSnap.exists()) {
-      return { uid: docSnap.id, ...docSnap.data() } as UserData;
+      return { ...docSnap.data(), uid: docSnap.id } as UserData;
     }
     return null;
   } catch (error) {
@@ -376,8 +436,7 @@ export const getAllTasks = async (organizationId?: string): Promise<TaskData[]> 
       : await getDocs(tasksRef);
     return snapshot.docs.map(d => ({ id: d.id, ...d.data() } as TaskData));
   } catch (error) {
-    console.error('Error fetching all tasks:', error);
-    return [];
+    throw error;
   }
 };
 
@@ -630,8 +689,8 @@ export const getOrganizationUsers = async (organizationId: string): Promise<User
     const q = query(usersRef, where('organizationId', '==', organizationId));
     const snapshot = await getDocs(q);
     return snapshot.docs.map(d => ({
-      uid: d.id,
-      ...d.data()
+      ...d.data(),
+      uid: d.id
     } as UserData));
   } catch (error) {
     console.error('Error fetching organization users:', error);
@@ -728,18 +787,18 @@ export const getOrganizationLeaves = async (organizationId: string): Promise<Lea
       return timeB - timeA;
     });
   } catch (error) {
-    console.error('Error fetching organization leaves:', error);
-    return [];
+    throw error;
   }
 };
 
-export const updateLeaveStatus = async (leaveId: string, status: "approved" | "rejected") => {
+export const updateLeaveStatus = async (leaveId: string, status: "approved" | "rejected", organizationId: string) => {
   try {
     const db = getDb();
     const docRef = doc(db, 'leaves', leaveId);
-    await updateDoc(docRef, {
-      status,
-      updatedAt: Timestamp.now()
+    await runTransaction(db, async transaction => {
+      const leave = await transaction.get(docRef)
+      if (leave.data()?.organizationId !== organizationId || leave.data()?.status !== 'pending') throw new Error('Request already reviewed')
+      transaction.update(docRef, { status, updatedAt: Timestamp.now() })
     });
     return { success: true };
   } catch (error) {

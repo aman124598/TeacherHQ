@@ -43,20 +43,20 @@ export default function BillingPage() {
     <div className="space-y-6 max-w-5xl mx-auto p-4 md:p-0 animate-fade-in">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-blue-600 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
             Billing & Subscription
           </h1>
           <p className="text-muted-foreground mt-1">Manage your organization's plan and billing information</p>
         </div>
         <Badge variant="outline" className="px-4 py-1 border-purple-200 bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300 dark:border-purple-800">
           <ShieldCheck className="w-4 h-4 mr-2" />
-          Active Account
+          Plan details
         </Badge>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Current Plan Summary */}
-        <Card className="md:col-span-2 border-l-4 border-l-purple-500 shadow-premium">
+        <Card className="md:col-span-2 border-l-4 border-l-purple-500 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center text-xl">
               <Zap className="w-5 h-5 mr-2 text-purple-500" />
@@ -97,7 +97,7 @@ export default function BillingPage() {
                   </span>
                   <span className="text-sm text-muted-foreground ml-1">/month</span>
                 </div>
-                <p className="text-xs text-muted-foreground mt-2">Next billing cycle: Auto-renew</p>
+                <p className="text-xs text-muted-foreground mt-2">Check your payment receipt for renewal details.</p>
               </div>
             </div>
 
@@ -113,14 +113,14 @@ export default function BillingPage() {
               </div>
             </div>
           </CardContent>
-          <CardFooter className="bg-gray-50/50 dark:bg-slate-800/30 border-t flex justify-between">
+          <CardFooter className="bg-gray-50/50 dark:bg-slate-800/30 border-t flex flex-wrap gap-3 justify-between">
              <Button variant="outline" asChild>
-                <Link href="/" target="_blank">
-                  View Landing Page <ExternalLink className="w-4 h-4 ml-2" />
+                <Link href="/org/members">
+                  Review members <ExternalLink className="w-4 h-4 ml-2" />
                 </Link>
              </Button>
              {isStarter && (
-               <Button className="bg-gradient-to-r from-purple-600 to-blue-600 text-white" asChild>
+               <Button className="bg-indigo-700 text-white hover:bg-indigo-800" asChild>
                   <Link href="https://checkout.dodopayments.com/buy/pdt_0Nbst8gsTLhHEJS9Q4LiT?quantity=1" target="_blank">
                     Upgrade to Growth <ArrowUpCircle className="w-4 h-4 ml-2" />
                   </Link>
@@ -131,7 +131,7 @@ export default function BillingPage() {
 
         {/* Payment Stats Card */}
         <div className="space-y-6">
-          <Card className="shadow-premium">
+          <Card className="shadow-sm">
             <CardHeader className="pb-3">
               <CardTitle className="text-lg">Payment Method</CardTitle>
             </CardHeader>
@@ -147,13 +147,13 @@ export default function BillingPage() {
             <CardFooter>
                <Button variant="ghost" size="sm" className="w-full text-blue-600" asChild>
                  <Link href="https://dodopayments.com" target="_blank">
-                    Manage at DodoPayments
+                    Visit DodoPayments
                  </Link>
                </Button>
             </CardFooter>
           </Card>
 
-          <Card className="shadow-premium bg-gradient-to-br from-indigo-600 to-purple-700 text-white border-none">
+          <Card className="shadow-sm bg-[#292664] text-white border-none">
             <CardHeader>
               <CardTitle className="text-white">Need Enterprise?</CardTitle>
               <CardDescription className="text-indigo-100">For multi-campus or large scale organizations.</CardDescription>
@@ -170,7 +170,7 @@ export default function BillingPage() {
         </div>
       </div>
 
-      <Card className="shadow-premium">
+      <Card className="shadow-sm">
         <CardHeader>
           <CardTitle className="text-lg">Billing History</CardTitle>
           <CardDescription>Recent transactions and invoices</CardDescription>

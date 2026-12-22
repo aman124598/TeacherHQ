@@ -1,5 +1,9 @@
 "use client"
 
+import { adminRoster } from "@/lib/firebase/firestore"
+import { DeleteUnit } from "@/components/delete-unit"
+import { toast } from "@/hooks/use-toast"
+
 import { useEffect, useState, Suspense } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import { useAuth } from "@/lib/firebase/AuthContext"
@@ -10,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
-import { Layers, Plus, Pencil, Trash2, Loader2, ArrowLeft, Search, GraduationCap } from "lucide-react"
+import { Layers, Plus, Pencil, Loader2, ArrowLeft, Search, GraduationCap } from "lucide-react"
 import Link from "next/link"
 
 function DepartmentManagementContent() {
@@ -18,6 +22,7 @@ function DepartmentManagementContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   
+  const [heads, setHeads] = useState(new Map<string, string>())
   const [selectedBranchId, setSelectedBranchId] = useState<string>(searchParams.get("branchId") || "")
   const [branches, setBranches] = useState<Branch[]>([])
   const [departments, setDepartments] = useState<Department[]>([])
@@ -39,7 +44,7 @@ function DepartmentManagementContent() {
       const branchData = await getBranches(organization.id)
       setBranches(branchData)
       
-      if (!selectedBranchId && branchData.length > 0) {
+      if (!branchData.some(b => b.id === selectedBranchId) && branchData.length > 0) {
         setSelectedBranchId(branchData[0].id)
       }
       setLoading(false)
@@ -49,37 +54,49 @@ function DepartmentManagementContent() {
 
   // Load departments when branch changes
   useEffect(() => {
+    let active = true
+    setDepartments([])
     async function loadDepts() {
-      if (!organization?.id || !selectedBranchId) return
+      if (!organization?.id || !branches.some(b => b.id === selectedBranchId)) return
       setLoading(true)
-      const deptData = await getDepartmentsOnBranch(organization.id, selectedBranchId)
+      const [deptData, roster] = await Promise.all([
+        getDepartmentsOnBranch(organization.id, selectedBranchId),
+        adminRoster({ organizationId: organization.id, branchId: selectedBranchId, kind: "branch" }),
+      ])
+      if (!active) return
+      setHeads(new Map(roster.filter(u => u.organizationRole === "hod" && u.departmentId).map(u => [u.departmentId!, u.displayName || u.email || "Assigned"])))
       setDepartments(deptData)
       setLoading(false)
     }
-    loadDepts()
-  }, [organization?.id, selectedBranchId])
+    loadDepts().catch(() => { if (active) { setLoading(false); toast({ title: "Unable to load departments", variant: "destructive" }) } })
+    return () => { active = false }
+  }, [organization?.id, selectedBranchId, branches])
 
   const handleCreateDept = async () => {
     if (!organization?.id || !selectedBranchId || !formData.name) return
+    if (!formData.name.trim()) return toast({ title: "Enter a name", variant: "destructive" })
     setSaving(true)
     const result = await createDepartment(organization.id, selectedBranchId, formData)
     if (result.success) {
       setDepartments([...departments, result.department!])
       setIsAddDialogOpen(false)
       setFormData({ name: "" })
-    }
+      toast({ title: "Changes saved" })
+    } else toast({ title: "Could not save changes. Please retry.", variant: "destructive" })
     setSaving(false)
   }
 
   const handleUpdateDept = async () => {
     if (!organization?.id || !selectedBranchId || !editingDept) return
+    if (!formData.name.trim()) return toast({ title: "Enter a name", variant: "destructive" })
     setSaving(true)
     const result = await updateDepartment(organization.id, selectedBranchId, editingDept.id, formData)
     if (result.success) {
       setDepartments(departments.map(d => d.id === editingDept.id ? { ...d, name: formData.name } : d))
       setEditingDept(null)
       setFormData({ name: "" })
-    }
+      toast({ title: "Changes saved" })
+    } else toast({ title: "Could not save changes. Please retry.", variant: "destructive" })
     setSaving(false)
   }
 
@@ -93,17 +110,17 @@ function DepartmentManagementContent() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" onClick={() => router.back()}>
+          <Button variant="ghost" size="icon" aria-label="Back to branches" onClick={() => router.push("/admin/branches")}>
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground">
               Departments
             </h1>
             <p className="text-muted-foreground mt-1">Manage academic departments in {currentBranchName}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
             <Select value={selectedBranchId} onValueChange={setSelectedBranchId}>
               <SelectTrigger className="w-48 bg-white dark:bg-slate-800">
                 <SelectValue placeholder="Select Branch" />
@@ -119,8 +136,8 @@ function DepartmentManagementContent() {
                   setFormData({ name: "" })
                   setIsAddDialogOpen(true)
                 }}
-                className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white"
-                disabled={!selectedBranchId}
+                className="bg-indigo-700 text-white hover:bg-indigo-800"
+                disabled={!branches.some(b => b.id === selectedBranchId)}
             >
                 <Plus className="w-4 h-4 mr-2" />
                 Add Department
@@ -154,9 +171,9 @@ function DepartmentManagementContent() {
             </p>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
           {filteredDepts.map((dept) => (
-            <Card key={dept.id} className="hover-card shadow-premium group">
+            <Card key={dept.id} className="shadow-sm group">
               <CardHeader className="pb-3 border-b border-gray-50 dark:border-slate-700 mb-4">
                 <div className="flex justify-between items-start">
                   <div className="w-10 h-10 rounded-lg bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center text-blue-600">
@@ -166,7 +183,7 @@ function DepartmentManagementContent() {
                     <Button 
                       variant="ghost" 
                       size="icon" 
-                      className="h-8 w-8"
+                      className="h-8 w-8" aria-label={"Edit " + dept.name}
                       onClick={() => {
                         setEditingDept(dept)
                         setFormData({ name: dept.name })
@@ -174,9 +191,8 @@ function DepartmentManagementContent() {
                     >
                       <Pencil className="w-4 h-4" />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-600">
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                    {organization && <DeleteUnit name={dept.name} orgId={organization.id} branchId={selectedBranchId} departmentId={dept.id}
+                      onDeleted={() => setDepartments(current => current.filter(d => d.id !== dept.id))}/>}
                   </div>
                 </div>
                 <CardTitle className="text-xl mt-3">{dept.name}</CardTitle>
@@ -188,12 +204,12 @@ function DepartmentManagementContent() {
                  <div className="space-y-2">
                     <div className="flex justify-between text-xs">
                         <span className="text-muted-foreground">HOD Assigned</span>
-                        <span className="font-semibold text-blue-600">{dept.hodName || "Not Assigned"}</span>
+                        <span className="font-semibold text-blue-600">{heads.get(dept.id) || "Not assigned"}</span>
                     </div>
                  </div>
                  <Button variant="secondary" className="w-full text-xs" asChild>
                     <Link href={`/admin/users?deptId=${dept.id}`}>
-                        View Teachers
+                        View members
                     </Link>
                  </Button>
               </CardContent>

@@ -211,7 +211,7 @@ export const getUserData = async (uid: string): Promise<UserData | null> => {
   const userSnap = await getDoc(userRef);
 
   if (userSnap.exists()) {
-    return userSnap.data() as UserData;
+    return { ...userSnap.data(), uid: userSnap.id } as UserData;
   }
   return null;
 };

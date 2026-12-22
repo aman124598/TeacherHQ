@@ -99,11 +99,14 @@ export default function OrgSettingsPage() {
 
     setError("")
     setSuccess("")
+    if (!orgName.trim()) return setError("Enter an organization name.")
+    if (!Number.isInteger(locationRadius) || locationRadius < 1) return setError("Enter a positive radius in whole meters.")
+    if (!workingHoursStart || !workingHoursEnd || workingHoursStart === workingHoursEnd) return setError("Choose different start and end times.")
     setIsSubmitting(true)
 
     try {
       const updated = await updateOrganization(organization.id, {
-        name: orgName,
+        name: orgName.trim(),
         address: orgAddress,
         city: orgCity,
         state: orgState,
@@ -146,7 +149,7 @@ export default function OrgSettingsPage() {
 
   if (!organization?.id) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen bg-background">
         <Header />
         <div className="container mx-auto px-4 py-8">
           <Card className="max-w-md mx-auto">
@@ -167,16 +170,16 @@ export default function OrgSettingsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
+    <div className="min-h-screen bg-background">
       <Header />
-      <div className="container mx-auto px-4 py-8 animate-fade-in">
+      <div className="container mx-auto space-y-6 px-4 py-6 sm:px-8 sm:py-10">
         {/* Header */}
         <div className="flex items-center mb-8">
-          <div className="p-3 bg-gradient-to-r from-purple-600 to-blue-600 rounded-xl mr-4 shadow-lg">
+          <div className="p-3 bg-gradient-to-r from-purple-600 to-blue-600 rounded-xl mr-4 shadow-sm">
             <Settings className="h-7 w-7 text-white" />
           </div>
           <div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-blue-600 bg-clip-text text-transparent">
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground">
               Organization Settings
             </h1>
             <p className="text-muted-foreground">
@@ -207,7 +210,7 @@ export default function OrgSettingsPage() {
 
         <div className="grid lg:grid-cols-3 gap-6">
           {/* Invite Code Card */}
-          <Card className="lg:col-span-1 hover-card dark:bg-slate-800/50">
+          <Card className="lg:col-span-1 dark:bg-slate-800/50">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Users className="h-5 w-5 text-purple-600" />

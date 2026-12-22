@@ -38,32 +38,13 @@ import {
   Eye,
 } from "lucide-react"
 import Link from "next/link"
-import { getAllUsers, getAllAttendance } from "@/lib/firebase/firestore"
+import { adminScope } from "@/lib/admin-scope"
+import { adminRecords } from "@/lib/firebase/firestore"
 import { useAuth } from "@/lib/firebase/AuthContext"
-
-interface AttendanceRecord {
-  id: string
-  userId: string
-  organizationId?: string
-  presentDays: number
-  absentDays: number
-  totalDays: number
-  lastMarked?: any
-  records: {
-    date: string
-    timeIn: string
-    status: string
-    timestamp?: any
-    location?: {
-      latitude: number
-      longitude: number
-      distance: number
-    }
-  }[]
-}
 
 export default function AdminAttendancePage() {
   const { organization, userData } = useAuth()
+  const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")
   const [dateFilter, setDateFilter] = useState<string>("all")
@@ -78,6 +59,7 @@ export default function AdminAttendancePage() {
   }, [organization?.id, userData?.organizationRole, userData?.branchId, userData?.departmentId])
 
   const loadData = async () => {
+    setFailed(false)
     setLoading(true)
     try {
       if (!organization?.id) {
@@ -86,19 +68,14 @@ export default function AdminAttendancePage() {
         return
       }
 
-      const [usersData, attendanceData] = await Promise.all([
-        getAllUsers(organization.id),
-        getAllAttendance(organization.id)
-      ])
-
-
+      const scope = adminScope(userData, organization)
+      if (!scope) throw new Error("Missing scope")
+      const { users: usersData, records: attendanceData } = await adminRecords(scope)
       // Flatten records for table display
       const usersById = new Map(usersData.map(user => [user.uid, user]))
       const flattened: any[] = []
-        ; (attendanceData as AttendanceRecord[]).forEach((att) => {
+      attendanceData.forEach((att) => {
           const user = usersById.get(att.id)
-          if (userData?.organizationRole === "branch_admin" && (!userData.branchId || user?.branchId !== userData.branchId)) return
-          if (userData?.organizationRole === "hod" && (!userData.departmentId || user?.departmentId !== userData.departmentId)) return
           if (att.records && Array.isArray(att.records)) {
             att.records.forEach((record: any) => {
               flattened.push({
@@ -117,6 +94,7 @@ export default function AdminAttendancePage() {
       setPage(0)
       setFlattenedRecords(flattened)
     } catch (error) {
+      setFailed(true)
       console.error("Error loading data:", error)
     }
     setLoading(false)
@@ -130,31 +108,18 @@ export default function AdminAttendancePage() {
 
   const [page, setPage] = useState(0)
   const filteredRecords = useMemo(() => {
+    const now = new Date()
+    const today = now.toISOString().slice(0, 10)
+    if (dateFilter === "week") now.setUTCDate(now.getUTCDate() - (now.getUTCDay() + 6) % 7)
+    if (dateFilter === "month") now.setUTCDate(1)
+    const start = now.toISOString().slice(0, 10)
     return flattenedRecords.filter(record => {
       // Search filter
       const matchesSearch =
         record.userName.toLowerCase().includes(searchTerm.toLowerCase()) ||
         record.userEmail.toLowerCase().includes(searchTerm.toLowerCase())
 
-      // Date filter
-      let matchesDate = true
-      if (dateFilter !== "all") {
-        const recordDate = new Date(record.date)
-        const today = new Date()
-        today.setHours(0, 0, 0, 0)
-
-        if (dateFilter === "today") {
-          matchesDate = record.date === new Date().toISOString().slice(0, 10)
-        } else if (dateFilter === "week") {
-          const weekAgo = new Date(today)
-          weekAgo.setDate(weekAgo.getDate() - 7)
-          matchesDate = recordDate >= weekAgo
-        } else if (dateFilter === "month") {
-          const monthAgo = new Date(today)
-          monthAgo.setMonth(monthAgo.getMonth() - 1)
-          matchesDate = recordDate >= monthAgo
-        }
-      }
+      const matchesDate = dateFilter === "all" || (record.date >= start && record.date <= today)
 
       // Status filter
       let matchesStatus = true
@@ -201,6 +166,7 @@ export default function AdminAttendancePage() {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   }
 
+  if (failed) return <div role="alert">Attendance could not be loaded. <Button onClick={loadData}>Retry</Button></div>
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -240,7 +206,7 @@ export default function AdminAttendancePage() {
         <Card className="dark:bg-slate-800/50 rounded-2xl shadow-sm">
           <CardContent className="pt-6">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="p-3 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500">
+              <div className="p-3 rounded-xl bg-indigo-600">
                 <Calendar className="h-5 w-5 text-white" />
               </div>
               <div>
@@ -254,7 +220,7 @@ export default function AdminAttendancePage() {
         <Card className="dark:bg-slate-800/50 rounded-2xl shadow-sm">
           <CardContent className="pt-6">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="p-3 rounded-xl bg-gradient-to-br from-green-500 to-emerald-500">
+              <div className="p-3 rounded-xl bg-teal-700">
                 <TrendingUp className="h-5 w-5 text-white" />
               </div>
               <div>
@@ -268,7 +234,7 @@ export default function AdminAttendancePage() {
         <Card className="dark:bg-slate-800/50 rounded-2xl shadow-sm">
           <CardContent className="pt-6">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="p-3 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500">
+              <div className="p-3 rounded-xl bg-violet-600">
                 <CheckCircle2 className="h-5 w-5 text-white" />
               </div>
               <div>
@@ -282,7 +248,7 @@ export default function AdminAttendancePage() {
         <Card className="dark:bg-slate-800/50 rounded-2xl shadow-sm">
           <CardContent className="pt-6">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="p-3 rounded-xl bg-gradient-to-br from-orange-500 to-red-500">
+              <div className="p-3 rounded-xl bg-amber-700">
                 <Users className="h-5 w-5 text-white" />
               </div>
               <div>
@@ -314,7 +280,7 @@ export default function AdminAttendancePage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Time</SelectItem>
-                <SelectItem value="today">Today</SelectItem>
+                <SelectItem value="today">Today (UTC)</SelectItem>
                 <SelectItem value="week">This Week</SelectItem>
                 <SelectItem value="month">This Month</SelectItem>
               </SelectContent>
@@ -387,7 +353,7 @@ export default function AdminAttendancePage() {
                       <TableCell>
                         <div>
                           <p className="font-medium dark:text-white">
-                            {new Date(record.date).toLocaleDateString('en-US', {
+                            {new Date(record.date).toLocaleDateString('en-US', { timeZone: "UTC",
                               weekday: 'short',
                               month: 'short',
                               day: 'numeric',

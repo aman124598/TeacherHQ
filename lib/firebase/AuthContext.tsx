@@ -1,5 +1,6 @@
 "use client";
 
+import { clearAdminAuth } from "@/lib/admin-auth"
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import { getAuth_, onAuthStateChanged, getUserData, logOut, handleGoogleRedirectResult, User, UserData } from './auth';
 import { useRouter, usePathname } from 'next/navigation';
@@ -209,6 +210,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const handleSignOut = async () => {
     try {
+      clearAdminAuth();
       await logOut();
       setUser(null);
       setUserData(null);

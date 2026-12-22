@@ -1,12 +1,13 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Shield, Lock, AlertCircle, Eye, EyeOff } from "lucide-react"
-import { verifyAdminPassword, setAdminAuthenticated } from "@/lib/admin-auth"
+import { verifyAdminPassword } from "@/lib/admin-auth"
 
 interface AdminLoginProps {
   onSuccess: () => void
@@ -23,11 +24,8 @@ export default function AdminLogin({ onSuccess }: AdminLoginProps) {
     setError("")
     setLoading(true)
 
-    // Small delay for UX
-    await new Promise(resolve => setTimeout(resolve, 500))
 
     if (verifyAdminPassword(password)) {
-      setAdminAuthenticated()
       onSuccess()
     } else {
       setError("Incorrect password. Access denied.")
@@ -37,14 +35,14 @@ export default function AdminLogin({ onSuccess }: AdminLoginProps) {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-[#211f50] p-4">
       <div className="w-full max-w-md animate-fade-in">
         <Card className="border-0 shadow-2xl bg-white/10 backdrop-blur-xl">
           <CardHeader className="text-center pb-2">
-            <div className="mx-auto w-16 h-16 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-full flex items-center justify-center mb-4 shadow-lg">
+            <div className="mx-auto w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center mb-4 shadow-lg">
               <Shield className="w-8 h-8 text-white" />
             </div>
-            <CardTitle className="text-2xl font-bold text-white">Admin Access</CardTitle>
+            <CardTitle className="text-2xl font-bold text-white">TeacherHQ administration</CardTitle>
             <CardDescription className="text-gray-300">
               Enter the admin password to access the control panel
             </CardDescription>
@@ -66,7 +64,7 @@ export default function AdminLogin({ onSuccess }: AdminLoginProps) {
                   />
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-3 text-gray-400 hover:text-white transition-colors"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -105,6 +103,7 @@ export default function AdminLogin({ onSuccess }: AdminLoginProps) {
             </p>
           </CardContent>
         </Card>
+        <Link href="/dashboard" className="mt-5 block text-center text-sm text-indigo-100 underline">Return to workspace</Link>
       </div>
     </div>
   )

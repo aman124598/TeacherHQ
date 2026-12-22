@@ -10,15 +10,15 @@ export const verifyAdminPassword = (password: string): boolean => {
   return password === ADMIN_PASSWORD
 }
 
-export const setAdminAuthenticated = (): void => {
+export const setAdminAuthenticated = (identity: string): void => {
   if (typeof window !== 'undefined') {
-    sessionStorage.setItem(ADMIN_AUTH_KEY, 'true')
+    sessionStorage.setItem(ADMIN_AUTH_KEY, identity)
   }
 }
 
-export const isAdminAuthenticated = (): boolean => {
+export const isAdminAuthenticated = (identity: string): boolean => {
   if (typeof window !== 'undefined') {
-    return sessionStorage.getItem(ADMIN_AUTH_KEY) === 'true'
+    return sessionStorage.getItem(ADMIN_AUTH_KEY) === identity
   }
   return false
 }

@@ -77,7 +77,7 @@ export default function LoginPage() {
         <Campus className="absolute bottom-0 right-0 w-28 md:static md:w-full" />
       </aside>
       <div className="flex flex-1 items-center justify-center bg-background px-2 py-8">
-        <Card className="w-full max-w-md border-0 bg-transparent shadow-none">
+        <Card className="w-full max-w-md bg-card sm:p-4">
           <CardHeader>
             <CardTitle className="text-3xl font-bold tracking-tight">Welcome back</CardTitle>
             <CardDescription>Sign in to your TeacherHQ workspace.</CardDescription>
@@ -143,7 +143,7 @@ export default function LoginPage() {
 
               <Button
                 type="submit"
-                className="w-full h-11 bg-indigo-700 hover:bg-indigo-800 hover:opacity-90 text-white font-semibold shadow-lg hover:shadow-xl transition-all duration-300 btn-glow text-base"
+                className="w-full h-11 bg-indigo-700 hover:bg-indigo-800 hover:opacity-90 text-white font-semibold shadow-sm hover:shadow-xl transition-all duration-300 btn-glow text-base"
                 disabled={isLoading}
               >
                 {isLoading ? (

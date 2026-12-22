@@ -1,5 +1,7 @@
 "use client"
 
+import { toast } from "@/hooks/use-toast"
+
 import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -18,6 +20,8 @@ import { CheckSquare, Plus, Calendar as CalendarIcon, Trash2, Pencil, Loader2, R
 export default function AdminTasksPage() {
   const { organization } = useAuth()
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState(false)
+  const [editDate, setEditDate] = useState("")
   const [tasksLoading, setTasksLoading] = useState(true)
   const [tasks, setTasks] = useState<TaskData[]>([])
   const [teachers, setTeachers] = useState<UserData[]>([])
@@ -43,13 +47,15 @@ export default function AdminTasksPage() {
       return
     }
 
+    setLoadError(false)
+    try {
     const [allTasks, allTeachers] = await Promise.all([
       getAllTasks(organization.id),
       getAllTeachers(organization.id)
     ])
     setTasks(allTasks)
     setTeachers(allTeachers)
-    setTasksLoading(false)
+    } catch { setLoadError(true) } finally { setTasksLoading(false) }
   }
 
   useEffect(() => {
@@ -61,33 +67,38 @@ export default function AdminTasksPage() {
     setLoading(true)
 
     try {
-      await createTask({
+      if (!organization?.id || !task.title.trim()) throw new Error("Missing organization or title")
+      const result = await createTask({
         ...task,
         organizationId: organization?.id,
         dueDate: task.dueDate ? new Date(task.dueDate) : null,
         type: task.type as any,
         status: 'pending'
       })
+      if (!result.success) throw result.error
+      toast({ title: "Task created" })
       setTask({ title: "", description: "", type: "task", assignedTo: "all", dueDate: "" })
       await loadData() // Refresh list
     } catch (error) {
       console.error(error)
-      alert("Failed to create task")
+      toast({ title: "Failed to create task", variant: "destructive" })
     } finally {
       setLoading(false)
     }
   }
 
   const handleEditClick = (t: TaskData) => {
+    setEditDate(t.dueDate?.toDate?.().toISOString().slice(0, 10) ?? "")
     setEditingTask(t)
   }
 
   const handleSaveEdit = async () => {
-    if (!editingTask?.id) return
+    if (!editingTask?.id || !editingTask.title.trim()) return
     setSaving(true)
 
     const result = await updateTask(editingTask.id, {
-      title: editingTask.title,
+      title: editingTask.title.trim(),
+      dueDate: editDate ? new Date(editDate) : null,
       description: editingTask.description,
       type: editingTask.type,
       assignedTo: editingTask.assignedTo,
@@ -95,10 +106,10 @@ export default function AdminTasksPage() {
     })
 
     if (result.success) {
-      setTasks(tasks.map(t => t.id === editingTask.id ? editingTask : t))
+      await loadData()
       setEditingTask(null)
     } else {
-      alert("Failed to update task")
+      toast({ title: "Failed to update task", variant: "destructive" })
     }
 
     setSaving(false)
@@ -111,10 +122,10 @@ export default function AdminTasksPage() {
     const result = await updateTask(t.id, { status: newStatus })
 
     if (result.success) {
-      setTasks(tasks.map(task =>
+      setTasks(current => current.map(task =>
         task.id === t.id ? { ...task, status: newStatus } : task
       ))
-    }
+    } else toast({ title: "Status could not be saved", variant: "destructive" })
   }
 
   const handleDeleteClick = (t: TaskData) => {
@@ -128,10 +139,10 @@ export default function AdminTasksPage() {
     const result = await deleteTask(deletingTask.id)
 
     if (result.success) {
-      setTasks(tasks.filter(t => t.id !== deletingTask.id))
+      setTasks(current => current.filter(t => t.id !== deletingTask.id))
       setDeletingTask(null)
     } else {
-      alert("Failed to delete task")
+      toast({ title: "Failed to delete task", variant: "destructive" })
     }
 
     setSaving(false)
@@ -146,14 +157,17 @@ export default function AdminTasksPage() {
     }
   }
 
-  const pendingTasks = tasks.filter(t => t.status === 'pending')
-  const completedTasks = tasks.filter(t => t.status === 'completed')
+  const [query, setQuery] = useState("")
+  const names = new Map(teachers.map(t => [t.uid, t.displayName || t.email]))
+  const matches = tasks.filter(task => [task.title, task.description, task.type].join(" ").toLowerCase().includes(query.trim().toLowerCase()))
+  const pendingTasks = matches.filter(t => t.status === 'pending')
+  const completedTasks = matches.filter(t => t.status === 'completed')
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-orange-500 to-red-500 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
             Task Management
           </h1>
           <p className="text-muted-foreground mt-1">Create and manage tasks, notices, and events for teachers</p>
@@ -169,9 +183,14 @@ export default function AdminTasksPage() {
         </Button>
       </div>
 
+      {loadError && <p role="alert">Could not refresh assignments. Please retry.</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <Input type="search" className="max-w-sm" value={query} onChange={event => setQuery(event.target.value)} aria-label="Search tasks" placeholder="Search tasks, notices and events"/>
+        <span className="text-sm text-muted-foreground">{pendingTasks.length} pending · {completedTasks.length} completed</span>
+      </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Create New Task */}
-        <Card className="dark:bg-slate-800/50 dark:border-slate-700">
+        <Card className="bg-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Plus className="h-5 w-5" />
@@ -251,7 +270,7 @@ export default function AdminTasksPage() {
                 />
               </div>
 
-              <Button type="submit" disabled={loading} className="w-full bg-gradient-to-r from-orange-500 to-red-600 text-white">
+              <Button type="submit" disabled={loading} className="w-full bg-indigo-700 text-white hover:bg-indigo-800">
                 {loading ? (
                   <>
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -269,7 +288,7 @@ export default function AdminTasksPage() {
         </Card>
 
         {/* Tasks List */}
-        <Card className="dark:bg-slate-800/50 dark:border-slate-700">
+        <Card className="bg-card">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <CheckSquare className="h-5 w-5" />
@@ -306,10 +325,11 @@ export default function AdminTasksPage() {
                             <div className="flex items-center gap-2 mb-1">
                               <Badge className={getTypeColor(t.type)}>{t.type}</Badge>
                               <span className="text-xs text-muted-foreground">
-                                {t.assignedTo === 'all' ? 'All Teachers' : 'Specific User'}
+                                {t.assignedTo === 'all' ? 'All teachers' : names.get(t.assignedTo) || 'Former member'}
                               </span>
                             </div>
                             <h4 className="font-medium dark:text-white truncate">{t.title}</h4>
+                            <p className="text-xs text-muted-foreground">{t.dueDate?.toDate?.().toISOString().slice(0, 10) || "No deadline"}</p>
                             {t.description && (
                               <p className="text-sm text-muted-foreground line-clamp-2 mt-1">{t.description}</p>
                             )}
@@ -417,6 +437,16 @@ export default function AdminTasksPage() {
                   className="dark:bg-slate-900"
                 />
               </div>
+              <Label htmlFor="edit-date">Due date</Label>
+              <Input type="date" id="edit-date" value={editDate} onChange={event => setEditDate(event.target.value)}/>
+              <Label>Assign to</Label>
+              <Select value={editingTask.assignedTo} onValueChange={assignedTo => setEditingTask({ ...editingTask, assignedTo })}>
+                <SelectTrigger><SelectValue/></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All teachers</SelectItem>
+                  {teachers.map(t => <SelectItem key={t.uid} value={t.uid}>{t.displayName || t.email}</SelectItem>)}
+                </SelectContent>
+              </Select>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Type</Label>
@@ -456,8 +486,8 @@ export default function AdminTasksPage() {
             <Button variant="outline" onClick={() => setEditingTask(null)}>Cancel</Button>
             <Button
               onClick={handleSaveEdit}
-              disabled={saving}
-              className="bg-gradient-to-r from-orange-500 to-red-600 text-white"
+              disabled={saving || !editingTask?.title.trim()}
+              className="bg-indigo-700 text-white hover:bg-indigo-800"
             >
               {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
               Save Changes

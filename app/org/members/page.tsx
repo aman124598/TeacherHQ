@@ -180,7 +180,7 @@ export default function OrgMembersPage() {
 
   if (!organization?.id) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
+      <div className="min-h-screen bg-background">
         <Header />
         <div className="container mx-auto px-4 py-8">
           <Card className="max-w-md mx-auto">
@@ -201,17 +201,17 @@ export default function OrgMembersPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-slate-900">
+    <div className="min-h-screen bg-background">
       <Header />
-      <div className="container mx-auto px-4 py-8 animate-fade-in">
+      <div className="container mx-auto space-y-6 px-4 py-6 sm:px-8 sm:py-10">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-8 gap-4">
           <div className="flex items-center">
-            <div className="p-3 bg-gradient-to-r from-teal-600 to-green-600 rounded-xl mr-4 shadow-lg">
+            <div className="p-3 bg-gradient-to-r from-teal-600 to-green-600 rounded-xl mr-4 shadow-sm">
               <Users className="h-7 w-7 text-white" />
             </div>
             <div>
-              <h1 className="text-3xl font-bold bg-gradient-to-r from-teal-600 to-green-600 bg-clip-text text-transparent">
+              <h1 className="text-3xl font-semibold tracking-tight text-foreground">
                 Team Members
               </h1>
               <p className="text-muted-foreground">
@@ -221,14 +221,20 @@ export default function OrgMembersPage() {
           </div>
 
           {/* Invite Code Quick Copy */}
-          <Card className="flex items-center gap-3 p-3 dark:bg-slate-800/50">
+          <Card className="flex flex-wrap items-center gap-3 p-4">
             <div>
               <p className="text-xs text-muted-foreground">Invite Code</p>
               <p className="font-mono font-bold text-lg">{organization?.inviteCode}</p>
             </div>
-            <Button size="sm" variant="outline" onClick={handleCopyInviteCode}>
+            <Button size="sm" variant="outline" aria-label="Copy invitation code" onClick={handleCopyInviteCode}>
               {copied ? <CheckCircle className="h-4 w-4 text-green-500" /> : <Copy className="h-4 w-4" />}
             </Button>
+            {organization?.inviteCode && <Button size="sm" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(window.location.origin + "/join/" + encodeURIComponent(organization.inviteCode))
+                toast({ title: "Invitation link copied" })
+              } catch { setError("Clipboard unavailable. Copy the invitation code manually.") }
+            }}>Copy link</Button>}
           </Card>
         </div>
 

@@ -236,22 +236,16 @@ export default function OnboardingPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-purple-50 to-blue-50 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 flex items-center justify-center p-4">
-      {/* Background decorations */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-20 left-20 w-72 h-72 bg-purple-400/20 rounded-full blur-3xl animate-pulse"></div>
-        <div className="absolute bottom-20 right-20 w-96 h-96 bg-blue-400/20 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }}></div>
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-teal-400/10 rounded-full blur-3xl"></div>
-      </div>
-
       <div className="w-full max-w-4xl relative z-10">
         {/* Header */}
         <div className="text-center mb-8 animate-fade-in">
-          <div className="inline-flex items-center justify-center p-3 bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl shadow-lg mb-4">
-            <Building2 className="h-10 w-10 text-white" />
-          </div>
-          <h1 className="text-4xl font-bold bg-gradient-to-r from-purple-600 via-blue-600 to-teal-600 bg-clip-text text-transparent">
-            Welcome to Attendance System
+          <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-primary">TeacherHQ</p>
+          <h1 className="text-3xl font-semibold tracking-tight">
+            {step === "success" ? "Workspace ready" : "Set up your workspace"}
           </h1>
+          <div className="mx-auto my-5 flex max-w-xs gap-2" aria-hidden="true">
+            {[0,1,2].map(index => <span key={index} className={"h-1.5 flex-1 rounded-full " + (index <= (step === "success" ? 2 : step === "role" || step === "choice" ? 0 : 1) ? "bg-primary" : "bg-muted-foreground/20")} />)}
+          </div>
           <p className="text-muted-foreground mt-2 text-lg">
             {step === 'role' && "Tell us your role to personalize onboarding"}
             {step === 'choice' && "Let's get you set up with your organization"}
@@ -263,7 +257,7 @@ export default function OnboardingPage() {
 
         {/* Role Step */}
         {step === 'role' && (
-          <Card className="max-w-2xl mx-auto shadow-2xl dark:bg-slate-800/90 backdrop-blur-sm border-0 animate-slide-in-right">
+          <Card className="max-w-2xl mx-auto shadow-sm dark:bg-slate-800/90 backdrop-blur-sm border-0 animate-slide-in-right">
             <CardHeader className="text-center">
               <CardTitle className="text-2xl">Choose Your Role</CardTitle>
               <CardDescription>
@@ -316,12 +310,12 @@ export default function OnboardingPage() {
             <div className="grid md:grid-cols-2 gap-6">
               {/* Create Organization Card */}
               <Card
-                className="group cursor-pointer hover:shadow-2xl transition-all duration-300 border-2 hover:border-purple-400 dark:bg-slate-800/80 backdrop-blur-sm overflow-hidden"
+                className="group cursor-pointer hover:shadow-sm transition-all duration-300 border-2 hover:border-purple-400 dark:bg-slate-800/80 backdrop-blur-sm overflow-hidden"
                 onClick={() => setStep('create')}
               >
                 <div className="absolute inset-0 bg-gradient-to-br from-purple-500/5 to-blue-500/5 group-hover:from-purple-500/10 group-hover:to-blue-500/10 transition-colors"></div>
                 <CardHeader className="relative">
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-r from-purple-600 to-blue-600 flex items-center justify-center mb-4 shadow-lg group-hover:scale-110 transition-transform">
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-r from-purple-600 to-blue-600 flex items-center justify-center mb-4 shadow-sm group-hover:scale-110 transition-transform">
                     <Building2 className="h-8 w-8 text-white" />
                   </div>
                   <CardTitle className="text-2xl">Create Organization</CardTitle>
@@ -344,7 +338,7 @@ export default function OnboardingPage() {
                       Manage attendance & schedules
                     </div>
                   </div>
-                  <Button className="w-full mt-6 bg-gradient-to-r from-purple-600 to-blue-600 hover:opacity-90 group-hover:shadow-lg transition-all">
+                  <Button className="w-full mt-6 bg-gradient-to-r from-purple-600 to-blue-600 hover:opacity-90 group-hover:shadow-sm transition-all">
                     Get Started
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>
@@ -353,12 +347,12 @@ export default function OnboardingPage() {
 
               {/* Join Organization Card */}
               <Card
-                className="group cursor-pointer hover:shadow-2xl transition-all duration-300 border-2 hover:border-teal-400 dark:bg-slate-800/80 backdrop-blur-sm overflow-hidden"
+                className="group cursor-pointer hover:shadow-sm transition-all duration-300 border-2 hover:border-teal-400 dark:bg-slate-800/80 backdrop-blur-sm overflow-hidden"
                 onClick={() => setStep('join')}
               >
                 <div className="absolute inset-0 bg-gradient-to-br from-teal-500/5 to-green-500/5 group-hover:from-teal-500/10 group-hover:to-green-500/10 transition-colors"></div>
                 <CardHeader className="relative">
-                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-r from-teal-600 to-green-600 flex items-center justify-center mb-4 shadow-lg group-hover:scale-110 transition-transform">
+                  <div className="w-16 h-16 rounded-2xl bg-gradient-to-r from-teal-600 to-green-600 flex items-center justify-center mb-4 shadow-sm group-hover:scale-110 transition-transform">
                     <Users className="h-8 w-8 text-white" />
                   </div>
                   <CardTitle className="text-2xl">Join Organization</CardTitle>
@@ -381,7 +375,7 @@ export default function OnboardingPage() {
                       Access from anywhere
                     </div>
                   </div>
-                  <Button variant="outline" className="w-full mt-6 border-2 border-teal-400 text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-900/20 group-hover:shadow-lg transition-all">
+                  <Button variant="outline" className="w-full mt-6 border-2 border-teal-400 text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-900/20 group-hover:shadow-sm transition-all">
                     Enter Invite Code
                     <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>
@@ -461,7 +455,7 @@ export default function OnboardingPage() {
 
         {/* Create Organization Step */}
         {step === 'create' && (
-          <Card className="max-w-xl mx-auto animate-slide-in-right shadow-2xl dark:bg-slate-800/90 backdrop-blur-sm border-0">
+          <Card className="max-w-xl mx-auto animate-slide-in-right shadow-sm dark:bg-slate-800/90 backdrop-blur-sm border-0">
             <CardHeader>
               <Button
                 variant="ghost"
@@ -569,7 +563,7 @@ export default function OnboardingPage() {
 
         {/* Join Organization Step */}
         {step === 'join' && (
-          <Card className="max-w-xl mx-auto animate-slide-in-right shadow-2xl dark:bg-slate-800/90 backdrop-blur-sm border-0">
+          <Card className="max-w-xl mx-auto animate-slide-in-right shadow-sm dark:bg-slate-800/90 backdrop-blur-sm border-0">
             <CardHeader>
               <Button
                 variant="ghost"
@@ -644,10 +638,10 @@ export default function OnboardingPage() {
 
         {/* Success Step */}
         {step === 'success' && successOrg && (
-          <Card className="max-w-xl mx-auto animate-fade-in shadow-2xl dark:bg-slate-800/90 backdrop-blur-sm border-0 overflow-hidden">
+          <Card className="max-w-xl mx-auto animate-fade-in shadow-sm dark:bg-slate-800/90 backdrop-blur-sm border-0 overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-br from-green-500/10 to-teal-500/10"></div>
             <CardHeader className="text-center relative">
-              <div className="mx-auto w-20 h-20 rounded-full bg-gradient-to-r from-green-500 to-teal-500 flex items-center justify-center mb-4 shadow-lg animate-bounce-slow">
+              <div className="mx-auto w-20 h-20 rounded-full bg-gradient-to-r from-green-500 to-teal-500 flex items-center justify-center mb-4 shadow-sm animate-bounce-slow">
                 <CheckCircle className="h-10 w-10 text-white" />
               </div>
               <CardTitle className="text-3xl">Welcome to {successOrg.name}!</CardTitle>

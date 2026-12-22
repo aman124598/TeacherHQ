@@ -1,5 +1,9 @@
 "use client"
 
+import Link from "next/link"
+import { DeleteUnit } from "@/components/delete-unit"
+import { toast } from "@/hooks/use-toast"
+
 import { useEffect, useState } from "react"
 import { useAuth } from "@/lib/firebase/AuthContext"
 import { getBranches, createBranch, updateBranch, Branch } from "@/lib/firebase/organizations"
@@ -9,7 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
-import { MapPin, Plus, Building2, Pencil, Trash2, Loader2, Search } from "lucide-react"
+import { MapPin, Plus, Building2, Pencil, Loader2, Search } from "lucide-react"
 
 export default function BranchManagementPage() {
   const { organization } = useAuth()
@@ -40,43 +44,33 @@ export default function BranchManagementPage() {
     loadBranches()
   }, [organization?.id])
 
-  const handleAddBranch = async () => {
-    if (!organization?.id || !formData.name) return
+  const saveBranch = async () => {
+    if (!organization?.id || saving) return
+    if (!formData.name.trim()) return toast({ title: "Enter a name", variant: "destructive" })
+    const { latitude, longitude, radius } = formData
+    if (!latitude.trim() || !longitude.trim() || !Number.isFinite(+latitude) || Math.abs(+latitude) > 90 ||
+        !Number.isFinite(+longitude) || Math.abs(+longitude) > 180 || !Number.isInteger(+radius) || +radius < 1) {
+      toast({ title: "Enter valid coordinates and a positive whole number of meters.", variant: "destructive" })
+      return
+    }
     setSaving(true)
     const branchData = {
-      ...formData,
+      name: formData.name.trim(),
+      address: formData.address.trim(),
       location: {
         latitude: parseFloat(formData.latitude),
         longitude: parseFloat(formData.longitude)
       },
-      locationRadius: parseInt(formData.radius)
+      locationRadius: Number(formData.radius)
     }
-    const result = await createBranch(organization.id, branchData as any)
+    const result = editingBranch ? await updateBranch(organization.id, editingBranch.id, branchData) : await createBranch(organization.id, branchData)
     if (result.success) {
-      setBranches([...branches, result.branch!])
+      await loadBranches()
       setIsAddDialogOpen(false)
-      setFormData({ name: "", address: "", latitude: "", longitude: "", radius: "700" })
-    }
-    setSaving(false)
-  }
-
-  const handleUpdateBranch = async () => {
-    if (!organization?.id || !editingBranch) return
-    setSaving(true)
-    const branchData = {
-      ...formData,
-      location: {
-        latitude: parseFloat(formData.latitude),
-        longitude: parseFloat(formData.longitude)
-      },
-      locationRadius: parseInt(formData.radius)
-    }
-    const result = await updateBranch(organization.id, editingBranch.id, branchData as any)
-    if (result.success) {
-      setBranches(branches.map(b => b.id === editingBranch.id ? { ...b, ...branchData } : b))
       setEditingBranch(null)
       setFormData({ name: "", address: "", latitude: "", longitude: "", radius: "700" })
-    }
+      toast({ title: "Changes saved" })
+    } else toast({ title: "Could not save changes. Please retry.", variant: "destructive" })
     setSaving(false)
   }
 
@@ -89,7 +83,7 @@ export default function BranchManagementPage() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-blue-600 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
             Campus Branches
           </h1>
           <p className="text-muted-foreground mt-1">Manage multiple school or college campuses</p>
@@ -99,7 +93,7 @@ export default function BranchManagementPage() {
             setFormData({ name: "", address: "", latitude: "", longitude: "", radius: "700" })
             setIsAddDialogOpen(true)
           }}
-          className="bg-gradient-to-r from-purple-600 to-blue-600 text-white"
+          className="bg-indigo-700 text-white hover:bg-indigo-800"
         >
           <Plus className="w-4 h-4 mr-2" />
           Add New Branch
@@ -130,9 +124,9 @@ export default function BranchManagementPage() {
           </p>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
           {filteredBranches.map((branch) => (
-            <Card key={branch.id} className="hover-card shadow-premium group">
+            <Card key={branch.id} className="shadow-sm group">
               <CardHeader className="pb-3">
                 <div className="flex justify-between items-start">
                   <div className="w-10 h-10 rounded-lg bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center text-purple-600 mb-2">
@@ -142,7 +136,7 @@ export default function BranchManagementPage() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8"
+                      className="h-8 w-8" aria-label={"Edit " + branch.name}
                       onClick={() => {
                         setEditingBranch(branch)
                         setFormData({
@@ -156,9 +150,8 @@ export default function BranchManagementPage() {
                     >
                       <Pencil className="w-4 h-4" />
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-red-500 hover:text-red-600">
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
+                    {organization && <DeleteUnit name={branch.name} orgId={organization.id} branchId={branch.id}
+                      onDeleted={() => setBranches(current => current.filter(b => b.id !== branch.id))}/>}
                   </div>
                 </div>
                 <CardTitle className="text-xl">{branch.name}</CardTitle>
@@ -179,15 +172,15 @@ export default function BranchManagementPage() {
               </CardHeader>
               <CardContent>
                 <div className="flex items-center justify-between text-sm p-3 bg-gray-50 dark:bg-slate-800/50 rounded-xl">
-                  <span className="text-muted-foreground">Branch ID</span>
-                  <span className="font-mono text-xs">{branch.id}</span>
+                  <span className="text-muted-foreground">Check-in radius</span>
+                  <span className="font-mono text-xs">{branch.locationRadius ?? organization?.locationRadius ?? 700} m</span>
                 </div>
               </CardContent>
               <div className="px-6 pb-6">
                 <Button variant="outline" className="w-full text-xs" asChild>
-                  <a href={`/admin/departments?branchId=${branch.id}`}>
+                  <Link href={`/admin/departments?branchId=${branch.id}`}>
                     Manage Departments
-                  </a>
+                  </Link>
                 </Button>
               </div>
             </Card>
@@ -222,6 +215,8 @@ export default function BranchManagementPage() {
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               />
             </div>
+            <Label htmlFor="address">Address</Label>
+            <Input id="address" value={formData.address} onChange={e => setFormData({ ...formData, address: e.target.value })}/>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="latitude">Latitude</Label>
@@ -259,7 +254,7 @@ export default function BranchManagementPage() {
               setEditingBranch(null)
             }}>Cancel</Button>
             <Button
-              onClick={editingBranch ? handleUpdateBranch : handleAddBranch}
+              onClick={saveBranch}
               disabled={saving || !formData.name}
               className="bg-purple-600 hover:bg-purple-700 text-white"
             >

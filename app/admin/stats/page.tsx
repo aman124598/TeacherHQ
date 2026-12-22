@@ -6,106 +6,60 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button"
 import { BarChart4, Users, Calendar, TrendingUp, ArrowLeft, RefreshCw, Loader2, Building2, Layers } from "lucide-react"
 import Link from "next/link"
-import { attendanceSummary } from "@/lib/firebase/attendance"
-import { getAttendanceStats, getUserById, getAllUsers, getAllAttendance } from "@/lib/firebase/firestore"
+import { adminScope, inScope } from "@/lib/admin-scope"
+import { Input } from "@/components/ui/input"
+import { getAttendanceStats, getUserById, adminRecords } from "@/lib/firebase/firestore"
 import { UserData } from "@/lib/firebase/auth"
 import { useAuth } from "@/lib/firebase/AuthContext"
 
 function StatsContent() {
   const userId = useSearchParams().get("userId")
+  return <Report key={userId} userId={userId}/>
+}
+
+function Report({ userId }: { userId: string | null }) {
   const { userData, organization, currentBranch, currentDepartment } = useAuth()
   const [loading, setLoading] = useState(true)
   const [user, setUser] = useState<UserData | null>(null)
   const [stats, setStats] = useState<any>(null)
   const [globalStats, setGlobalStats] = useState<any>(null)
 
+  const [members, setMembers] = useState<UserData[]>([])
+  const [filter, setFilter] = useState("")
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
+    let active = true
     async function loadData() {
-      setLoading(true)
-
+      const scope = adminScope(userData, organization)
+      if (!scope) throw new Error("Missing scope")
       if (userId) {
-        if (!organization?.id) {
-          setUser(null)
-          setStats(null)
-          setLoading(false)
-          return
-        }
-
-        // Load specific user stats
-        const [userData, attendanceData] = await Promise.all([
-          getUserById(userId),
-          getAttendanceStats(userId)
-        ])
-
-        if (userData?.organizationId !== organization.id) {
-          setUser(null)
-          setStats(null)
-          setLoading(false)
-          return
-        }
-
-        setUser(userData)
-        setStats(attendanceData)
+        const member = await getUserById(userId)
+        if (!inScope(scope, member)) throw new Error("Member unavailable")
+        const summary = await getAttendanceStats(userId, scope.organizationId)
+        if (!summary) throw new Error("Report unavailable")
+        if (!active) return
+        setUser(member)
+        setStats(summary)
       } else {
-        if (!organization?.id) {
-          setGlobalStats({
-            totalUsers: 0,
-            totalRecords: 0,
-            totalPresent: 0,
-            totalAbsent: 0,
-            attendanceRate: 0,
-          })
-          setLoading(false)
-          return
-        }
-
-        // Load data
-        const [allUsers, allAttendance] = await Promise.all([
-          getAllUsers(organization.id),
-          getAllAttendance(organization.id)
-        ])
-
-        // --- Hierarchical Filtering ---
-        let filteredUsers = allUsers;
-        let filteredAttendance = allAttendance;
-
-        if (userData?.organizationRole === 'branch_admin' && userData.branchId) {
-          filteredUsers = allUsers.filter(u => u.branchId === userData.branchId);
-          const branchUserIds = new Set(filteredUsers.map(u => u.uid));
-          filteredAttendance = allAttendance.filter((a: any) => branchUserIds.has(a.userId));
-        } else if (userData?.organizationRole === 'hod' && userData.departmentId) {
-          filteredUsers = allUsers.filter(u => u.departmentId === userData.departmentId);
-          const deptUserIds = new Set(filteredUsers.map(u => u.uid));
-          filteredAttendance = allAttendance.filter((a: any) => deptUserIds.has(a.userId));
-        }
-
-        // Calculate statistics
-        let totalPresent = 0
-        let totalAbsent = 0
-        let totalRecords = 0
-
-        filteredAttendance.forEach((record: any) => {
-          const summary = attendanceSummary(record)
-          totalPresent += summary.present
-          totalAbsent += summary.absent
-          totalRecords += summary.total
-        })
-
-        setGlobalStats({
-          totalUsers: filteredUsers.length,
-          totalRecords,
-          totalPresent,
-          totalAbsent,
-          attendanceRate: totalPresent + totalAbsent > 0
-            ? Math.round((totalPresent / (totalPresent + totalAbsent)) * 100)
-            : 0
-        })
+        const { users, records } = await adminRecords(scope)
+        if (!active) return
+        const totalPresent = records.reduce((total, row) => total + row.present, 0)
+        const totalAbsent = records.reduce((total, row) => total + row.absent, 0)
+        const total = totalPresent + totalAbsent
+        setMembers(users)
+        setGlobalStats({ totalUsers: users.length, totalPresent, totalAbsent,
+          attendanceRate: total ? Math.round(100 * totalPresent / total) : 0 })
       }
-
-      setLoading(false)
     }
-    loadData()
-  }, [organization?.id, userId, userData?.organizationRole, userData?.branchId, userData?.departmentId])
+    setLoading(true)
+    setFailed(false)
+    loadData().catch(() => { if (active) setFailed(true) }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [organization, userData, userId])
+
+  if (failed) return <Card className="space-y-4 p-6"><p role="alert">Report unavailable. Check your access or try again.</p>
+    <Button asChild variant="outline"><Link href="/admin/stats">All reports</Link></Button>
+    <Button onClick={() => window.location.reload()}>Retry</Button></Card>
 
   if (loading) {
     return (
@@ -120,10 +74,8 @@ function StatsContent() {
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
-            {userData?.organizationRole === 'admin' ? 'Global Statistics' :
-              userData?.organizationRole === 'branch_admin' ? 'Branch Statistics' :
-                'Department Statistics'}
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+            Attendance reports
           </h1>
           <div className="flex items-center gap-2 mt-1">
             <p className="text-muted-foreground italic">Overview for </p>
@@ -141,11 +93,11 @@ function StatsContent() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <Card className="bg-card">
             <CardContent className="pt-6">
               <div className="flex items-center gap-4">
-                <div className="p-3 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-500">
+                <div className="p-3 rounded-xl bg-indigo-600">
                   <Users className="h-6 w-6 text-white" />
                 </div>
                 <div>
@@ -156,10 +108,10 @@ function StatsContent() {
             </CardContent>
           </Card>
 
-          <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+          <Card className="bg-card">
             <CardContent className="pt-6">
               <div className="flex items-center gap-4">
-                <div className="p-3 rounded-xl bg-gradient-to-br from-green-500 to-emerald-500">
+                <div className="p-3 rounded-xl bg-teal-700">
                   <TrendingUp className="h-6 w-6 text-white" />
                 </div>
                 <div>
@@ -170,10 +122,10 @@ function StatsContent() {
             </CardContent>
           </Card>
 
-          <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+          <Card className="bg-card">
             <CardContent className="pt-6">
               <div className="flex items-center gap-4">
-                <div className="p-3 rounded-xl bg-gradient-to-br from-red-500 to-orange-500">
+                <div className="p-3 rounded-xl bg-rose-600">
                   <BarChart4 className="h-6 w-6 text-white" />
                 </div>
                 <div>
@@ -184,10 +136,10 @@ function StatsContent() {
             </CardContent>
           </Card>
 
-          <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+          <Card className="bg-card">
             <CardContent className="pt-6">
               <div className="flex items-center gap-4">
-                <div className="p-3 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500">
+                <div className="p-3 rounded-xl bg-violet-600">
                   <Calendar className="h-6 w-6 text-white" />
                 </div>
                 <div>
@@ -199,18 +151,20 @@ function StatsContent() {
           </Card>
         </div>
 
-        <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+        <Card className="bg-card">
           <CardHeader>
-            <CardTitle>User Statistics</CardTitle>
-            <CardDescription>Select a specific user from the "Manage Users" page to view their detailed attendance report.</CardDescription>
+            <CardTitle>Individual reports</CardTitle>
+            <CardDescription>Find a team member by name, email or teacher ID.</CardDescription>
           </CardHeader>
           <CardContent>
-            <Button asChild className="bg-gradient-to-r from-purple-500 to-indigo-600 text-white">
-              <Link href="/admin/users">
-                <Users className="h-4 w-4 mr-2" />
-                Go to User Management
-              </Link>
-            </Button>
+            <Input type="search" aria-label="Find a team member" placeholder="Search team" value={filter} onChange={e => setFilter(e.target.value)}/>
+            <div className="mt-3 max-h-96 divide-y overflow-y-auto">
+              {members.filter(member => [member.displayName, member.email, member.teacherId].join(" ").toLowerCase().includes(filter.trim().toLowerCase())).map(member =>
+                <Link key={member.uid} className="flex flex-wrap justify-between gap-2 rounded-xl p-3 hover:bg-muted" href={"/admin/stats?userId=" + encodeURIComponent(member.uid)}>
+                  <span className="font-medium">{member.displayName || member.email}</span><span className="text-sm text-muted-foreground">{member.email}</span>
+                </Link>)}
+              <p className="hidden p-5 text-center text-muted-foreground only:block">No matching team members.</p>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -222,12 +176,12 @@ function StatsContent() {
     <div className="space-y-6">
       <div className="flex items-center gap-4">
         <Button variant="outline" size="icon" asChild>
-          <Link href="/admin/users">
+          <Link href="/admin/stats" aria-label="Back to reports">
             <ArrowLeft className="h-4 w-4" />
           </Link>
         </Button>
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
             User Statistics
           </h1>
           <p className="text-muted-foreground mt-1">
@@ -237,10 +191,10 @@ function StatsContent() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+        <Card className="bg-card">
           <CardContent className="pt-6">
             <div className="text-center">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-to-br from-green-400 to-emerald-600 flex items-center justify-center">
+              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-teal-700 flex items-center justify-center">
                 <TrendingUp className="h-8 w-8 text-white" />
               </div>
               <p className="text-sm text-muted-foreground">Days Present</p>
@@ -249,10 +203,10 @@ function StatsContent() {
           </CardContent>
         </Card>
 
-        <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+        <Card className="bg-card">
           <CardContent className="pt-6">
             <div className="text-center">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-to-br from-red-400 to-rose-600 flex items-center justify-center">
+              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-rose-600 flex items-center justify-center">
                 <BarChart4 className="h-8 w-8 text-white" />
               </div>
               <p className="text-sm text-muted-foreground">Days Absent</p>
@@ -261,10 +215,10 @@ function StatsContent() {
           </CardContent>
         </Card>
 
-        <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+        <Card className="bg-card">
           <CardContent className="pt-6">
             <div className="text-center">
-              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-gradient-to-br from-purple-400 to-indigo-600 flex items-center justify-center">
+              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-violet-600 flex items-center justify-center">
                 <Calendar className="h-8 w-8 text-white" />
               </div>
               <p className="text-sm text-muted-foreground">Total Days</p>
@@ -275,7 +229,7 @@ function StatsContent() {
       </div>
 
       {/* Attendance History */}
-      <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+      <Card className="bg-card">
         <CardHeader>
           <CardTitle>Attendance History</CardTitle>
           <CardDescription>Recent attendance records for this user</CardDescription>
@@ -301,7 +255,7 @@ function StatsContent() {
       </Card>
 
       {/* User Info Card */}
-      <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+      <Card className="bg-card">
         <CardHeader>
           <CardTitle>User Information</CardTitle>
         </CardHeader>

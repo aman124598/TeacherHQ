@@ -468,3 +468,10 @@ In another terminal run `npm run test:attendance`. The test connects only to loo
 The test measures the transaction path only. It excludes authentication, location checks, activity logging, network latency to production and deployed access rules. Attendance dates use UTC. The current schema keeps history in a single document per user, and the admin table loads organization history before paging locally. Monitor document growth and read volume as history grows.
 
 Organization-wide tasks need an organizationId to appear on dashboards. Use the existing `npm run migrate:tasks:org:dry` script to review legacy tasks before any backfill.
+
+
+## Admin workspace checks
+
+With the same local Firestore emulator running, use Node 22.18+ and run `npm run test:admin`. The script uses an isolated demo project on loopback, loads the application Firestore helpers, and checks synthetic member assignments, attendance reports, scheduling, task delivery, leave decisions, and empty-unit deletion.
+
+The workspace checks the current organization and role before rendering admin pages. Organization administrators and platform admins have organization-wide navigation. Branch administrators and department heads have scoped attendance, reports, and timetable access. The existing admin password prompt remains. Client-side checks do not enforce database permissions. Validate deployed Firestore rules separately with real role-specific accounts.

@@ -1,342 +1,98 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { getAllUsers, getAllTasks, TaskData } from "@/lib/firebase/firestore"
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
-import { Users, Calendar, CheckSquare, Clock, ArrowRight, BarChart4, TrendingUp, Zap, AlertCircle, Building2, Layers, CheckCircle2 } from "lucide-react"
-import { useAuth } from "@/lib/firebase/AuthContext"
-import { getPlanDetails } from "@/lib/config/plans"
-import { Progress } from "@/components/ui/progress"
-import { getBranches, getAllDepartmentsForOrg } from "@/lib/firebase/organizations"
 import Link from "next/link"
+import { useEffect, useState } from "react"
+import { ArrowUpRight, CalendarDays, ClipboardCheck, ListChecks, RefreshCw, Users, CalendarClock } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
+import { Card } from "@/components/ui/card"
+import { useAuth } from "@/lib/firebase/AuthContext"
+import { adminScope } from "@/lib/admin-scope"
+import { adminRoster, adminQueue } from "@/lib/firebase/firestore"
+import type { UserData } from "@/lib/firebase/auth"
+
+type Overview = Awaited<ReturnType<typeof adminQueue>> & { users: UserData[] }
 
 export default function AdminDashboard() {
   const { userData, organization, currentBranch, currentDepartment } = useAuth()
-  const [stats, setStats] = useState({
-    totalUsers: 0,
-    totalTeachers: 0,
-    pendingTasks: 0,
-    completedTasks: 0
-  })
-  const [recentTasks, setRecentTasks] = useState<TaskData[]>([])
+  const [data, setData] = useState<Overview | null>(null)
+  const [revision, setRevision] = useState(0)
+  const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(true)
-
-  const plan = getPlanDetails(organization?.plan || "free")
+  const scope = adminScope(userData, organization)
+  const full = scope?.kind === "organization"
 
   useEffect(() => {
-    async function loadStats() {
-      if (!organization?.id) {
-        setLoading(false)
-        return
-      }
+    const access = adminScope(userData, organization)
+    if (!access) return
+    let active = true
+    setLoading(true)
+    setFailed(false)
+    Promise.all([
+      adminRoster(access),
+      access.kind === "organization" ? adminQueue(access.organizationId) : { tasks: [], leaves: [] }
+    ]).then(([users, queue]) => {
+      if (active) setData({ users, ...queue })
+    }).catch(() => {
+      if (active) setFailed(true)
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [revision, organization, userData])
 
-      const [users, tasks] = await Promise.all([
-        getAllUsers(organization.id),
-        getAllTasks(organization.id)
-      ])
-
-      // --- Hierarchical Filtering ---
-      let filteredUsers = users;
-      let filteredTasks = tasks;
-
-      if (userData?.organizationRole === 'branch_admin' && userData.branchId) {
-        filteredUsers = users.filter(u => u.branchId === userData.branchId);
-        const branchTeacherIds = new Set(filteredUsers.map(u => u.uid));
-        filteredTasks = tasks.filter(t => t.assignedTo === 'all' || branchTeacherIds.has(t.assignedTo));
-      } else if (userData?.organizationRole === 'hod' && userData.departmentId) {
-        filteredUsers = users.filter(u => u.departmentId === userData.departmentId);
-        const deptTeacherIds = new Set(filteredUsers.map(u => u.uid));
-        filteredTasks = tasks.filter(t => t.assignedTo === 'all' || deptTeacherIds.has(t.assignedTo));
-      }
-
-      const pendingTasks = filteredTasks.filter(t => t.status === 'pending')
-      const completedTasks = filteredTasks.filter(t => t.status === 'completed')
-
-      setStats({
-        totalUsers: filteredUsers.length,
-        totalTeachers: filteredUsers.filter(user => user.role === "teacher").length,
-        pendingTasks: pendingTasks.length,
-        completedTasks: completedTasks.length
-      })
-
-      // Get 5 most recent tasks
-      setRecentTasks([...filteredTasks].sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0)).slice(0, 5))
-      setLoading(false)
-    }
-    loadStats()
-  }, [organization?.id, userData?.organizationRole, userData?.branchId, userData?.departmentId])
-
-  const statCards = [
-    {
-      title: "Total Teachers",
-      value: stats.totalTeachers,
-      description: "Registered instructors",
-      icon: Users,
-      color: "bg-blue-500",
-      gradient: "from-blue-500 to-cyan-500",
-      href: "/admin/users"
-    },
-    {
-      title: "Total Users",
-      value: stats.totalUsers,
-      description: "All system users",
-      icon: BarChart4,
-      color: "bg-purple-500",
-      gradient: "from-purple-500 to-pink-500",
-      href: "/admin/stats"
-    },
-    {
-      title: "Pending Tasks",
-      value: stats.pendingTasks,
-      description: "Awaiting completion",
-      icon: Clock,
-      color: "bg-orange-500",
-      gradient: "from-orange-500 to-red-500",
-      href: "/admin/tasks"
-    },
-    {
-      title: "Completed Tasks",
-      value: stats.completedTasks,
-      description: "Successfully finished",
-      icon: CheckCircle2,
-      color: "bg-green-500",
-      gradient: "from-green-500 to-emerald-500",
-      href: "/admin/tasks"
-    }
+  const names = new Map(data?.users.map(u => [u.uid, u.displayName || u.email]))
+  const campus = full ? organization?.name : scope?.kind === "branch" ? currentBranch?.name : currentDepartment?.name
+  const cards = [
+    { label: "Team members", value: data?.users.length, href: full ? "/admin/users" : "/admin/schedule", Icon: Users, tone: "bg-indigo-100 text-indigo-800" },
+    ...(full ? [
+      { label: "Open tasks", value: data?.tasks.length, href: "/admin/tasks", Icon: ListChecks, tone: "bg-amber-100 text-amber-900" },
+      { label: "Leave requests", value: data?.leaves.length, href: "/admin/leaves", Icon: CalendarClock, tone: "bg-teal-100 text-teal-900" },
+    ] : []),
   ]
 
-  const quickActions = [
-    {
-      title: "Manage Users & Schedules",
-      description: "View, edit, and manage teacher accounts",
-      icon: Users,
-      href: "/admin/users",
-      gradient: "from-blue-500 to-indigo-600"
-    },
-    {
-      title: "Attendance Records",
-      description: "View all attendance with timestamps",
-      icon: Clock,
-      href: "/admin/attendance",
-      gradient: "from-emerald-500 to-green-600"
-    },
-    {
-      title: "Create New Task / Notice",
-      description: "Send announcements to teachers",
-      icon: CheckSquare,
-      href: "/admin/tasks",
-      gradient: "from-purple-500 to-pink-600"
-    },
-    {
-      title: "Schedule Management",
-      description: "Edit teacher timetables",
-      icon: Calendar,
-      href: "/admin/schedule",
-      gradient: "from-green-500 to-teal-600"
-    },
-    {
-      title: "View Statistics",
-      description: "Attendance reports and analytics",
-      icon: TrendingUp,
-      href: "/admin/stats",
-      gradient: "from-orange-500 to-red-600"
-    }
-  ]
-
-  const getTypeColor = (type: string) => {
-    switch (type) {
-      case 'task': return 'bg-blue-500'
-      case 'notice': return 'bg-yellow-500'
-      case 'event': return 'bg-purple-500'
-      default: return 'bg-gray-500'
-    }
-  }
-
-  return (
-    <div className="space-y-8">
-      <header className="flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-[#292664] p-6 text-white sm:p-8">
-        <div>
-          <p className="mb-2 text-sm text-indigo-100">{currentDepartment?.name || currentBranch?.name || organization?.name}</p>
-          <h1 className="text-3xl font-semibold tracking-tight">Admin overview</h1>
-          <p className="mt-2 text-sm text-indigo-100">{stats.pendingTasks} pending tasks ? {stats.completedTasks} completed</p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Button asChild className="rounded-xl bg-white text-indigo-950 hover:bg-indigo-50"><Link href="/admin/attendance">Attendance records</Link></Button>
-          <Button asChild className="rounded-xl bg-indigo-500 text-white hover:bg-indigo-600"><Link href="/admin/tasks">Manage tasks</Link></Button>
-        </div>
-      </header>
-      {/* Stat Cards */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        {statCards.map((card, i) => (
-          <Card key={i} className="group rounded-2xl shadow-sm dark:bg-slate-800/80 overflow-hidden">
-
-            <CardContent className="p-4">
-              <div className="flex justify-between items-start mb-4">
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">{card.title}</p>
-                  <h3 className="text-4xl font-bold mt-2 dark:text-white bg-gradient-to-r from-gray-900 to-gray-600 dark:from-white dark:to-gray-400 bg-clip-text text-transparent">
-                    {loading ? "..." : card.value}
-                  </h3>
-                </div>
-                <div className={`hidden md:block p-2 rounded-xl bg-gradient-to-br ${card.gradient} group-hover:scale-110 transition-transform`}>
-                  <card.icon className="w-6 h-6 text-white" />
-                </div>
-              </div>
-              <p className="text-sm text-muted-foreground mb-4">{card.description}</p>
-              <Button asChild variant="outline" className="w-full justify-between group/btn dark:border-slate-600 dark:hover:bg-slate-700">
-                <Link href={card.href}>
-                  View Details
-                  <ArrowRight className="w-4 h-4 transition-transform group-hover/btn:translate-x-1" />
-                </Link>
-              </Button>
-            </CardContent>
-          </Card>
-        ))}
+  return <div className="space-y-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p className="mb-2 text-sm font-medium text-muted-foreground">{campus || organization?.name}</p>
+        <h1 className="text-3xl font-semibold tracking-tight">Campus overview</h1>
       </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Stats */}
-        <Card className="lg:col-span-2 dark:bg-slate-800/50 dark:border-slate-700">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5 text-purple-500" />
-              Quick Actions
-            </CardTitle>
-            <CardDescription>Common administrative tasks</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            {quickActions.map((action, i) => (
-              <Button
-                key={i}
-                asChild
-                className={`w-full justify-start h-auto py-4 bg-gradient-to-r ${action.gradient} hover:opacity-90 text-white shadow-md group`}
-              >
-                <Link href={action.href}>
-                  <action.icon className="h-5 w-5 mr-3 shrink-0" />
-                  <div className="text-left">
-                    <div className="font-semibold">{action.title}</div>
-                    <div className="text-xs text-white/80">{action.description}</div>
-                  </div>
-                  <ArrowRight className="ml-auto h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity" />
-                </Link>
-              </Button>
-            ))}
-          </CardContent>
-        </Card>
-
-        {/* Recent Tasks */}
-        <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="flex items-center gap-2">
-                  <CheckSquare className="h-5 w-5 text-orange-500" />
-                  Recent Tasks
-                </CardTitle>
-                <CardDescription>Latest created tasks and notices</CardDescription>
-              </div>
-              <Button asChild variant="outline" size="sm">
-                <Link href="/admin/tasks">View All</Link>
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <div className="flex items-center justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600"></div>
-              </div>
-            ) : recentTasks.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                <CheckSquare className="h-12 w-12 mx-auto mb-3 opacity-30" />
-                <p>No tasks created yet</p>
-                <Button asChild size="sm" className="mt-4">
-                  <Link href="/admin/tasks">Create First Task</Link>
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {recentTasks.map((task) => (
-                  <div
-                    key={task.id}
-                    className="flex items-center justify-between p-3 rounded-lg border dark:border-slate-700 bg-white dark:bg-slate-800 hover:shadow-md transition-all"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-2 h-2 rounded-full ${task.status === 'completed' ? 'bg-green-500' : 'bg-orange-500'}`}></div>
-                      <div className="min-w-0">
-                        <p className="font-medium dark:text-white truncate">{task.title}</p>
-                        <div className="flex items-center gap-2 mt-1">
-                          <Badge variant="secondary" className={`text-xs ${getTypeColor(task.type)} text-white`}>
-                            {task.type}
-                          </Badge>
-                          <span className="text-xs text-muted-foreground">
-                            {task.assignedTo === 'all' ? 'All Teachers' : 'Specific User'}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <Badge variant={task.status === 'completed' ? 'default' : 'outline'} className={task.status === 'completed' ? 'bg-green-500' : ''}>
-                      {task.status}
-                    </Badge>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Subscription Status */}
-        <div className="space-y-6">
-          <Card className="dark:bg-slate-800/50 dark:border-slate-700 shadow-premium border-l-4 border-l-purple-500">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg flex items-center">
-                <Zap className="w-5 h-5 mr-2 text-purple-600" />
-                Subscription Status
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <div className="flex justify-between items-center mb-1">
-                  <span className="text-sm font-medium uppercase text-purple-600">{organization?.plan || "Starter"} Plan</span>
-                  <Badge variant="outline" className="text-[10px] bg-green-50 text-green-700 border-green-200">Active</Badge>
-                </div>
-                <p className="text-xs text-muted-foreground italic mb-3">Next billing: Auto-renewing</p>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span>Staff Limit Usage</span>
-                  <span className="font-bold">{stats.totalUsers} / {plan.maxMembers === Infinity ? "∞" : plan.maxMembers}</span>
-                </div>
-                <Progress value={(stats.totalUsers / plan.maxMembers) * 100} className="h-1.5" />
-              </div>
-
-              <Button variant="outline" size="sm" className="w-full mt-2" asChild>
-                <Link href="/admin/billing">
-                  View Billing Details <ArrowRight className="ml-2 h-4 w-4" />
-                </Link>
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      {/* System Status */}
-      <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
-        <CardContent className="py-6">
-          <div className="flex items-center justify-between flex-wrap gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-3 h-3 rounded-full bg-green-500 animate-pulse"></div>
-              <span className="font-medium dark:text-white">System Status: Online</span>
-            </div>
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Calendar className="h-4 w-4" />
-              <span>Last updated: {new Date().toLocaleString()}</span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <Button variant="outline" disabled={loading} onClick={() => setRevision(value => value + 1)}>
+        <RefreshCw className={loading ? "animate-spin" : ""}/>Refresh
+      </Button>
     </div>
-  )
+    {failed && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-900">Refresh failed. {data ? "Showing the last loaded data." : "Check access and try again."}</p>}
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Link href="/admin/attendance" className="flex min-h-36 flex-col justify-between gap-5 rounded-3xl bg-[#302b79] p-5 text-white hover:bg-indigo-800">
+        <ClipboardCheck size={26}/><span className="flex items-center justify-between font-medium">Attendance records <ArrowUpRight size={18}/></span>
+      </Link>
+      {cards.map(({ label, value, href, Icon, tone }) => <Link key={label} href={href} className="rounded-3xl border bg-card p-5 transition hover:border-indigo-400">
+        <div className="flex items-center justify-between"><span className={"rounded-xl p-2 " + tone}><Icon size={20}/></span><ArrowUpRight size={18} className="text-muted-foreground"/></div>
+        <div className="mt-3 text-3xl font-semibold tabular-nums">{value ?? "-"}</div><div className="text-sm text-muted-foreground">{label}</div>
+      </Link>)}
+    </div>
+    {loading && !data && <p role="status">Loading campus data...</p>}
+    {data && full && <div className="grid gap-5 lg:grid-cols-2">
+      <Card className="p-5 sm:p-6">
+        <div className="mb-5 flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">Upcoming work</h2><Link href="/admin/tasks" className="text-sm font-medium text-primary">Manage tasks</Link></div>
+        {!data.tasks.length && <p className="text-muted-foreground">No open tasks or notices.</p>}
+        {data.tasks.slice(0, 5).map(task => <div key={task.id} className="flex items-center justify-between gap-4 border-t py-4">
+          <div className="min-w-0"><p className="break-words font-medium">{task.title}</p><p className="truncate text-sm text-muted-foreground">{task.assignedTo === "all" ? "All teachers" : names.get(task.assignedTo) || "Former member"}</p></div>
+          <span className="shrink-0 text-sm text-muted-foreground">{task.dueDate?.toDate?.().toLocaleDateString(undefined, { timeZone: "UTC" }) || "No deadline"}</span>
+        </div>)}
+      </Card>
+      <Card className="p-5 sm:p-6">
+        <div className="mb-5 flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">Awaiting approval</h2><Link href="/admin/leaves" className="text-sm font-medium text-primary">Review leave</Link></div>
+        {!data.leaves.length && <p className="text-muted-foreground">No leave requests to review.</p>}
+        {data.leaves.slice(0, 5).map(item => <div key={item.id} className="flex items-center gap-4 border-t py-4">
+          <CalendarDays className="shrink-0 text-primary"/><div><p className="font-medium">{item.userName || names.get(item.userId)}</p><p className="text-sm text-muted-foreground">{item.startDate} to {item.endDate}</p></div>
+        </div>)}
+      </Card>
+    </div>}
+    <Card className="flex flex-wrap items-center gap-3 p-5">
+      <h2 className="mr-auto font-semibold">Workspace tools</h2>
+      <Button variant="outline" asChild><Link href="/admin/schedule">Edit schedules</Link></Button>
+      <Button variant="outline" asChild><Link href="/admin/stats">Attendance reports</Link></Button>
+      {full && <Button asChild><Link href="/org/members">Invite members</Link></Button>}
+    </Card>
+  </div>
 }

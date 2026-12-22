@@ -1,5 +1,6 @@
 "use client"
 
+import Campus from "@/components/campus"
 import type React from "react"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
@@ -95,24 +96,21 @@ export default function SignUpPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 md:p-12 bg-gradient-to-br from-gray-50 to-blue-50/30 dark:from-slate-900 dark:to-slate-800 relative overflow-hidden">
-      {/* Decorative elements */}
-      <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-purple opacity-10 rounded-full blur-3xl"></div>
-      <div className="absolute bottom-0 left-0 w-64 h-64 bg-gradient-teal opacity-10 rounded-full blur-3xl"></div>
-      <div className="absolute top-1/2 left-1/4 w-72 h-72 bg-gradient-blue opacity-5 rounded-full blur-3xl"></div>
-
-      <Card className="w-full max-w-lg shadow-premium border-0 dark:border dark:border-slate-700 animate-fade-in backdrop-blur-sm bg-white/95 dark:bg-slate-800/95 relative z-10">
-        <CardHeader className="space-y-2 pb-4">
-          <div className="flex justify-center mb-2">
-            <div className="p-3 bg-gradient-blue rounded-2xl shadow-lg">
-              <School className="h-10 w-10 text-white" />
-            </div>
-          </div>
-          <CardTitle className="text-3xl font-bold text-center text-purple-700 dark:text-white">
+    <div className="grid min-h-screen bg-background md:grid-cols-2">
+      <aside className="relative flex flex-col justify-between overflow-hidden bg-[#292664] p-6 pb-0 text-white md:p-0">
+        <div className="pb-6 md:p-12 lg:p-16">
+          <Link href="/" className="text-2xl font-bold tracking-tight">TeacherHQ</Link>
+          <h1 className="mt-12 hidden max-w-md text-5xl font-semibold tracking-tight md:block">Join your teaching team.</h1>
+        </div>
+        <Campus className="absolute bottom-0 right-0 w-28 md:static md:w-full"/>
+      </aside>
+      <Card className="mx-auto my-6 w-[94%] max-w-lg self-center sm:my-10">
+        <CardHeader>
+          <CardTitle className="text-2xl font-bold">
             Create Account
           </CardTitle>
-          <CardDescription className="text-center text-base dark:text-slate-400">
-            Sign up to start using the attendance system
+          <CardDescription className="text-base text-muted-foreground">
+            Create your TeacherHQ workspace profile
           </CardDescription>
         </CardHeader>
         <CardContent className="pb-4">
@@ -198,7 +196,7 @@ export default function SignUpPage() {
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
                 <Input
-                  id="email"
+                  id="email" autoComplete="email"
                   name="email"
                   type="email"
                   value={formData.email}
@@ -236,7 +234,7 @@ export default function SignUpPage() {
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
                   <Input
-                    id="password"
+                    id="password" autoComplete="new-password"
                     name="password"
                     type={showPassword ? "text" : "password"}
                     value={formData.password}
@@ -247,7 +245,7 @@ export default function SignUpPage() {
                   />
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
                   >
                     {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
@@ -262,7 +260,7 @@ export default function SignUpPage() {
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
                   <Input
-                    id="confirmPassword"
+                    id="confirmPassword" autoComplete="new-password"
                     name="confirmPassword"
                     type={showPassword ? "text" : "password"}
                     value={formData.confirmPassword}
@@ -277,7 +275,7 @@ export default function SignUpPage() {
 
             <Button
               type="submit"
-              className="w-full h-11 bg-gradient-blue hover:opacity-90 text-white font-semibold shadow-lg hover:shadow-xl transition-all duration-300 btn-glow text-base mt-2"
+              className="w-full h-11 bg-gradient-blue hover:opacity-90 text-white font-semibold shadow-sm hover:shadow-xl transition-all duration-300 btn-glow text-base mt-2"
               disabled={isLoading}
             >
               {isLoading ? (

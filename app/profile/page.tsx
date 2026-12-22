@@ -62,6 +62,7 @@ export default function ProfilePage() {
   const [isEditing, setIsEditing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [saveMessage, setSaveMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null)
+  const [historyLimit, setHistoryLimit] = useState(10)
   const [attendanceData, setAttendanceData] = useState<{
     presentDays: number
     absentDays: number
@@ -319,7 +320,7 @@ export default function ProfilePage() {
           <TabsContent value="overview" className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Personal Information */}
-              <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+              <Card className="dark:bg-slate-800/50 border-0 shadow-sm">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <User className="h-5 w-5 text-purple-500" />
@@ -365,7 +366,7 @@ export default function ProfilePage() {
               </Card>
 
               {/* Professional Information */}
-              <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+              <Card className="dark:bg-slate-800/50 border-0 shadow-sm">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <Briefcase className="h-5 w-5 text-blue-500" />
@@ -440,13 +441,13 @@ export default function ProfilePage() {
             </div>
 
             {/* Attendance Summary Card */}
-            <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+            <Card className="dark:bg-slate-800/50 border-0 shadow-sm">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <BarChart4 className="h-5 w-5 text-green-500" />
                   Attendance Summary
                 </CardTitle>
-                <CardDescription>Your attendance overview this period</CardDescription>
+                <CardDescription>Your attendance overview across all recorded days</CardDescription>
               </CardHeader>
               <CardContent>
                 {loadingData ? (
@@ -486,7 +487,7 @@ export default function ProfilePage() {
 
           {/* Attendance Tab */}
           <TabsContent value="attendance" className="space-y-6">
-            <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+            <Card className="dark:bg-slate-800/50 border-0 shadow-sm">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Calendar className="h-5 w-5 text-orange-500" />
@@ -501,8 +502,10 @@ export default function ProfilePage() {
                   </div>
                 ) : attendanceData?.records && attendanceData.records.length > 0 ? (
                   <div className="space-y-3">
-                    {attendanceData.records
+                    {attendanceData.records.length > 10 && <Button variant="outline" onClick={() => setHistoryLimit(historyLimit === 10 ? Infinity : 10)}>{historyLimit === 10 ? "Show all records" : "Show latest 10"}</Button>}
+                    {[...attendanceData.records]
                       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+                      .slice(0, historyLimit)
                       .map((record, index) => (
                         <div
                           key={index}
@@ -571,7 +574,7 @@ export default function ProfilePage() {
 
           {/* Activity Tab */}
           <TabsContent value="activity" className="space-y-6">
-            <Card className="dark:bg-slate-800/50 border-0 shadow-lg">
+            <Card className="dark:bg-slate-800/50 border-0 shadow-sm">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                   <Clock className="h-5 w-5 text-indigo-500" />

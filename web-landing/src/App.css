@@ -1,0 +1,38 @@
+.site { margin: auto; max-width: 1220px; padding: 0 5% }
+header, footer, nav, .actions { display:flex; align-items:center; flex-wrap:wrap; gap: 1.2rem }
+header, footer { justify-content:space-between; padding: 1.4rem 0 }
+.logo { font-size: 1.45rem; letter-spacing: -.05em; font-weight: 800 }
+.button, button { display:inline-block; border:none; border-radius: 13px; background:#5043cb; color:white; padding:.75rem 1.1rem; font-weight:600 }
+button { background:#e5e5f4; color:#2b2859; padding:.65rem .9rem }
+button[aria-pressed=true], button:hover { background:#292664; color:white }
+.hero, .tour { display:grid; grid-template-columns: 1fr 1fr; align-items:center; gap: 2rem }
+.hero { background:#292664; color:white; border-radius: 2rem; overflow:hidden; gap:0 }
+.hero>div { padding:clamp(1.6rem,4vw,4rem) 0 clamp(1.6rem,4vw,4rem) clamp(1.6rem,4vw,4rem) }
+.hero img { width:100%; align-self:end }
+.hero p { color:#dddafa; font-size:1.1rem }
+.hero .button { background:#ffcf9c; color:#232048 }
+h1,h2,h3 { line-height:1.08; letter-spacing:-.05em; margin:1rem 0 }
+h1 { font-size:clamp(2.6rem,5.2vw,4.7rem) }
+h2 { font-size:clamp(2rem,4vw,3rem) }
+h3 { font-size:1.5rem }
+p { color:#555873; max-width: 44ch }
+small { font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.12em; color:#5446c8 }
+.hero small { color:#b3f6df }
+.actions { margin-top:1.7rem; gap:.7rem }
+section:not(.hero) { padding:clamp(2.6rem,6vw,5rem) 0; border-bottom:1px solid #d9dbeb }
+article { padding:clamp(1.2rem,3vw,2rem); border-radius:1.5rem; background:white; border:1px solid #dedfeb }
+.row { display:grid; grid-template-columns: 6rem 1fr; border-top:1px solid #e1e4ef; padding:1rem 0; font-size:.94rem }
+.prices { display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; margin-top:2rem }
+.prices article { display:flex; flex-direction:column; align-items:start }
+.prices p { margin:0 0 1rem }
+strong { font-size:2rem }
+ul { padding-left:1.1rem; flex:1 }
+.highlight { border:2px solid #5547cb; background:#efedff }
+details { padding:1.25rem 0; border-bottom:1px solid #dedfeb }
+summary { cursor:pointer; font-weight:600 }
+@media(max-width:780px){
+  .hero, .tour, .prices { grid-template-columns:1fr }
+  .hero>div { padding:1.5rem }
+  nav { order:3; width:100%; justify-content:space-around }
+  .actions { font-size:.9rem }
+}

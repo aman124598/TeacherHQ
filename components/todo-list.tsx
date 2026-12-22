@@ -9,7 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Trash2 } from "lucide-react"
 
 import { useAuth } from "@/lib/firebase/AuthContext"
-import { getUserTodos, addUserTodo, updateUserTodo, deleteUserTodo, TodoData } from "@/lib/firebase/firestore"
+import { getUserTodos, addUserTodo, updateUserTodo, deleteUserTodo } from "@/lib/firebase/firestore"
 
 interface Todo {
   id: string
@@ -21,94 +21,69 @@ export default function TodoList() {
   const { user } = useAuth()
   const [todos, setTodos] = useState<Todo[]>([])
   const [newTodo, setNewTodo] = useState("")
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
+  const [pending, setPending] = useState("")
 
   useEffect(() => {
-    async function loadTodos() {
-       if (!user) return
-       try {
-         const data = await getUserTodos(user.uid)
-         setTodos(data.map((t: any) => ({ 
-             id: t.id, 
-             text: t.text, 
-             completed: t.completed 
-         })))
-       } catch (error) {
-         console.error("Failed to load todos", error)
-       }
-    }
-    loadTodos()
-  }, [user])
+    if (!user) return
+    let active = true
+    getUserTodos(user.uid).then(data => {
+      if (active) setTodos(data.map(t => ({ id: t.id!, text: t.text, completed: t.completed })))
+    }).catch(() => {
+      if (active) setError("Could not load tasks. Reload to retry.")
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [user?.uid])
 
-  const addTodo = async (e: React.FormEvent) => {
+  async function addTodo(e: React.FormEvent) {
     e.preventDefault()
-    if (newTodo.trim() === "" || !user) return
-
-    const todoText = newTodo
-    setNewTodo("") // Clear input immediately for better UX
-    
+    const text = newTodo.trim()
+    if (!text || !user || pending || loading) return
+    setPending("add")
+    setError("")
     try {
-      // Optimistic update
-      const tempId = Date.now().toString()
-      const tempTodo = { id: tempId, text: todoText, completed: false }
-      setTodos([...todos, tempTodo])
-
-      const result = await addUserTodo({
-          userId: user.uid,
-          text: todoText,
-          completed: false
-      })
-      
-      if (result.success && result.id) {
-          // Replace temp ID with real ID
-          setTodos(current => current.map(t => t.id === tempId ? { ...t, id: result.id! } : t))
-      }
-    } catch (error) {
-        console.error("Failed to add todo", error)
-        // Revert on error could be implemented here
-    }
+      const result = await addUserTodo({ userId: user.uid, text, completed: false })
+      const id = result.id
+      if (!result.success || !id) throw result.error
+      setTodos(current => [{ id, text, completed: false }, ...current])
+      setNewTodo("")
+    } catch {
+      setError("Task was not saved. Try adding it again.")
+    } finally { setPending("") }
   }
 
-  const toggleTodo = async (id: string) => {
-    const todo = todos.find(t => t.id === id)
-    if (!todo) return
-
-    // Optimistic update
-    setTodos(todos.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)))
-
+  async function changeTodo(todo: Todo, remove = false) {
+    if (pending) return
+    setError("")
+    setPending(todo.id)
     try {
-        await updateUserTodo(id, { completed: !todo.completed })
-    } catch (error) {
-        console.error("Failed to update todo", error)
-    }
-  }
-
-  const deleteTodo = async (id: string) => {
-    // Optimistic update
-    setTodos(todos.filter((t) => t.id !== id)) 
-
-    try {
-        await deleteUserTodo(id)
-    } catch(error) {
-        console.error("Failed to delete todo", error)
-    }
+      const result = remove ? await deleteUserTodo(todo.id) : await updateUserTodo(todo.id, { completed: !todo.completed })
+      if (!result.success) throw result.error
+      setTodos(current => remove ? current.filter(t => t.id !== todo.id) :
+        current.map(t => t.id === todo.id ? { ...t, completed: !todo.completed } : t))
+    } catch {
+      setError("The change could not be saved. Please retry.")
+    } finally { setPending("") }
   }
 
   return (
     <div className="space-y-4">
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      <p className="text-sm text-muted-foreground" role="status">{loading ? "Loading tasks..." : todos.filter(t => t.completed).length + " of " + todos.length + " done"}</p>
       <form onSubmit={addTodo} className="flex gap-2">
         <Input
-          type="text"
+          type="text" aria-label="New task" disabled={pending === "add"}
           value={newTodo}
           onChange={(e) => setNewTodo(e.target.value)}
           placeholder="Add a new task..."
           className="flex-1"
         />
-        <Button type="submit">Add</Button>
+        <Button type="submit" disabled={loading || !!pending || !newTodo.trim()}>Add</Button>
       </form>
 
       <div className="space-y-2">
-        {todos.length === 0 ? (
+        {loading ? null : todos.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-8 text-center">
             <p className="text-muted-foreground">No tasks yet</p>
             <p className="text-sm text-muted-foreground mt-1">Add your first task above to get started!</p>
@@ -117,10 +92,10 @@ export default function TodoList() {
           todos.map((todo) => (
             <div key={todo.id} className="flex items-center justify-between p-3 border rounded-md bg-card">
               <div className="flex items-center gap-2">
-                <Checkbox id={`todo-${todo.id}`} checked={todo.completed} onCheckedChange={() => toggleTodo(todo.id)} />
+                <Checkbox id={`todo-${todo.id}`} checked={todo.completed} disabled={!!pending} onCheckedChange={() => changeTodo(todo)} />
                 <label
                   htmlFor={`todo-${todo.id}`}
-                  className={`text-sm ${todo.completed ? "line-through text-muted-foreground" : ""}`}
+                  className={`break-all text-sm ${todo.completed ? "line-through text-muted-foreground" : ""}`}
                 >
                   {todo.text}
                 </label>
@@ -128,7 +103,7 @@ export default function TodoList() {
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={() => deleteTodo(todo.id)}
+                aria-label={"Delete " + todo.text} disabled={!!pending} onClick={() => changeTodo(todo, true)}
                 className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
               >
                 <Trash2 className="h-4 w-4" />

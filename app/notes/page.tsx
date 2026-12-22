@@ -1,5 +1,6 @@
 "use client"
 
+import { toast } from "@/hooks/use-toast"
 import type React from "react"
 
 import { useState, useEffect } from "react"
@@ -65,6 +66,10 @@ export default function Notes() {
   const [documentFile, setDocumentFile] = useState<File | null>(null)
   const [isDocumentUploading, setIsDocumentUploading] = useState(false)
   const [documentError, setDocumentError] = useState("")
+  const [search, setSearch] = useState("")
+  const [libraryError, setLibraryError] = useState(false)
+  const [reload, setReload] = useState(0)
+  const filtered = documents.filter(doc => [doc.title, doc.fileName, doc.description].join(" ").toLowerCase().includes(search.trim().toLowerCase()))
   const [activeTab, setActiveTab] = useState("short-notes")
 
   // Function to parse Gemini response
@@ -267,6 +272,9 @@ export default function Notes() {
 
   // Load teacher documents on component mount
   useEffect(() => {
+    let active = true
+    setDocuments([])
+    setLibraryError(false)
     const fetchDocuments = async () => {
       try {
         if (!user?.uid) return
@@ -274,18 +282,17 @@ export default function Notes() {
         const response = await fetch(getApiUrl(`/api/notes/document?teacherId=${user.uid}`))
         const data = await response.json()
 
-        if (data.success) {
-          setDocuments(data.documents || [])
-        }
+        if (!data.success) throw new Error("Library unavailable")
+        if (active) setDocuments(data.documents || [])
       } catch (error) {
+        if (active) setLibraryError(true)
         console.error("Error fetching documents:", error)
       }
     }
 
-    if (user) {
-      fetchDocuments()
-    }
-  }, [user])
+    if (user && activeTab === "documents") fetchDocuments()
+    return () => { active = false }
+  }, [user, activeTab, reload])
 
   // Handle document file change
   const handleDocumentFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -351,6 +358,7 @@ export default function Notes() {
 
   // Delete a document
   const handleDocumentDelete = async (documentId: string) => {
+    if (!window.confirm("Delete this document permanently?")) return
     try {
       const response = await fetch(getApiUrl(`/api/notes/document/${documentId}`), {
         method: "DELETE",
@@ -360,9 +368,10 @@ export default function Notes() {
 
       if (data.success) {
         // Update document list
-        setDocuments(documents.filter(doc => doc._id !== documentId))
-      }
+        setDocuments(current => current.filter(doc => doc._id !== documentId))
+      } else throw new Error("Delete failed")
     } catch (error) {
+      toast({ title: "Could not delete document", variant: "destructive" })
       console.error("Error deleting document:", error)
     }
   }
@@ -377,14 +386,14 @@ export default function Notes() {
   }
 
   return (
-    <div className="container mx-auto px-4 py-8 animate-fade-in">
+    <div className="container mx-auto space-y-6 px-4 py-6 sm:px-8 sm:py-10">
       <div className="max-w-4xl mx-auto">
         <div className="flex items-center mb-8">
-          <div className="p-3 bg-gradient-blue rounded-xl mr-4 shadow-lg">
+          <div className="mr-4 rounded-2xl bg-indigo-700 p-3">
             <FileText className="h-7 w-7 text-white" />
           </div>
           <div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-blue-600 bg-clip-text text-transparent">
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground">
               Teacher Notes
             </h1>
             <p className="text-muted-foreground">Generate notes from your documents</p>
@@ -393,8 +402,8 @@ export default function Notes() {
 
         <Tabs defaultValue={activeTab} className="w-full" onValueChange={setActiveTab}>
           <TabsList className="grid w-full grid-cols-2 mb-8 p-1 bg-muted/50 rounded-xl">
-            <TabsTrigger value="short-notes" className="rounded-lg data-[state=active]:shadow-md">Short Notes Generator</TabsTrigger>
-            <TabsTrigger value="documents" className="rounded-lg data-[state=active]:shadow-md">Document Repository</TabsTrigger>
+            <TabsTrigger value="short-notes" className="rounded-lg data-[state=active]:shadow-md">Generate notes</TabsTrigger>
+            <TabsTrigger value="documents" className="rounded-lg data-[state=active]:shadow-md">My documents</TabsTrigger>
           </TabsList>
 
           <TabsContent value="short-notes">
@@ -402,7 +411,7 @@ export default function Notes() {
               Upload a PDF document to extract text and generate concise, organized notes automatically.
             </p>
 
-            <Card className="mb-8 hover-card dark:bg-slate-800/50 dark:border-slate-700">
+            <Card className="mb-8 bg-card">
               <CardHeader>
                 <CardTitle className="dark:text-white">Upload Document</CardTitle>
                 <CardDescription>Select a PDF file to generate notes</CardDescription>
@@ -457,7 +466,12 @@ export default function Notes() {
                 <CardHeader>
                   <CardTitle className="flex items-center">
                     <FileText className="h-5 w-5 mr-2 text-blue-600" />
-                    Generated Notes
+                    Generated notes
+                    <Button variant="outline" className="ml-auto" onClick={async () => {
+                      const text = notesData.map(item => (item.key ? item.key + ": " : "") + (typeof item.value === "string" ? item.value : item.value.map(part => part.text).join(""))).join("\n")
+                      try { await navigator.clipboard.writeText(text); toast({ title: "Notes copied" }) }
+                      catch { toast({ title: "Clipboard unavailable. Select the notes to copy manually." }) }
+                    }}>Copy notes</Button>
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -579,7 +593,10 @@ export default function Notes() {
               </Dialog>
             </div>
 
-            {documents.length === 0 ? (
+            <Input className="mb-4" type="search" placeholder="Search by title, file or description" aria-label="Search documents" value={search} onChange={event => setSearch(event.target.value)}/>
+            {libraryError ? <Card className="p-6">The document service is unavailable. <Button variant="outline" onClick={() => setReload(reload + 1)}>Retry</Button></Card>
+              : documents.length && !filtered.length ? <p>No matching documents.</p>
+              : documents.length === 0 ? (
               <Card className="mb-6">
                 <CardContent className="flex flex-col items-center justify-center py-12">
                   <File className="h-16 w-16 text-muted-foreground opacity-30 mb-4" />
@@ -598,7 +615,7 @@ export default function Notes() {
               </Card>
             ) : (
               <div className="grid gap-4">
-                {documents.map((doc) => (
+                {filtered.map((doc) => (
                   <Card key={doc._id} className="hover:shadow-md transition-shadow">
                     <CardContent className="p-4">
                       <div className="flex justify-between">

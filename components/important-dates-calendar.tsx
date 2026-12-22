@@ -1,5 +1,7 @@
 "use client"
 
+import { toast } from "@/hooks/use-toast"
+
 import { useState, useEffect } from "react"
 import { Calendar as ReactCalendar } from "react-calendar"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -235,7 +237,7 @@ const calendarStyles = `
 import { useAuth } from "@/lib/firebase/AuthContext"
 import { getUserEvents, addUserEvent, deleteUserEvent, EventData } from "@/lib/firebase/firestore"
 
-export default function ImportantDatesCalendar() {
+export default function ImportantDatesCalendar({ onEvents }: { onEvents?: (events: ImportantDate[]) => void }) {
   const { user } = useAuth()
   const [value, setValue] = useState<Date>(new Date())
   const [importantDates, setImportantDates] = useState<any[]>([])
@@ -287,12 +289,17 @@ export default function ImportantDatesCalendar() {
     }
   }, [selectedDate, importantDates])
 
+  const [saving, setSaving] = useState(false)
+  useEffect(() => { onEvents?.(importantDates) }, [importantDates, onEvents])
+
   const handleDateClick = (date: Date) => {
     setSelectedDate(date)
+    setNewEvent({ ...newEvent, date })
   }
 
   const handleAddEvent = async () => {
-    if (!newEvent.title.trim() || !user) return
+    if (saving || !newEvent.date || !newEvent.title.trim() || !user) return
+    setSaving(true)
 
     try {
       const eventToAdd = {
@@ -311,7 +318,9 @@ export default function ImportantDatesCalendar() {
            id: result.id,
            date: newEvent.date
         }
-        setImportantDates([...importantDates, newEventWithId])
+        setImportantDates(current => [...current, newEventWithId])
+        setSelectedDate(newEvent.date)
+        setValue(newEvent.date)
         setNewEvent({
           date: selectedDate || new Date(),
           title: "",
@@ -319,20 +328,21 @@ export default function ImportantDatesCalendar() {
           type: "other",
         })
         setIsDialogOpen(false)
-      }
+      } else throw result.error
     } catch (error) {
       console.error("Error adding event:", error)
-      alert("Failed to save event")
-    }
+      toast({ title: "Failed to save event", variant: "destructive" })
+    } finally { setSaving(false) }
   }
 
   const handleDeleteEvent = async (id: string) => {
     try {
-      await deleteUserEvent(id)
-      setImportantDates(importantDates.filter((date) => date.id !== id))
+      const result = await deleteUserEvent(id)
+      if (!result.success) throw result.error
+      setImportantDates(current => current.filter((date) => date.id !== id))
     } catch (error) {
       console.error("Error deleting event:", error)
-      alert("Failed to delete event")
+      toast({ title: "Failed to delete event", variant: "destructive" })
     }
   }
 
@@ -422,8 +432,8 @@ export default function ImportantDatesCalendar() {
                     id="event-date"
                     type="date"
                     className="col-span-3"
-                    value={newEvent.date.toISOString().split("T")[0]}
-                    onChange={(e) => setNewEvent({ ...newEvent, date: new Date(e.target.value) })}
+                    value={newEvent.date ? new Date(newEvent.date.getTime() - newEvent.date.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : ""}
+                    onChange={(e) => setNewEvent({ ...newEvent, date: e.target.value ? new Date(e.target.value + "T00:00:00") : null })}
                   />
                 </div>
                 <div className="grid grid-cols-4 items-center gap-4">
@@ -466,7 +476,7 @@ export default function ImportantDatesCalendar() {
                 </div>
               </div>
               <DialogFooter>
-                <Button type="submit" onClick={handleAddEvent}>
+                <Button disabled={saving || !newEvent.date || !newEvent.title.trim()} type="submit" onClick={handleAddEvent}>
                   Add Event
                 </Button>
               </DialogFooter>

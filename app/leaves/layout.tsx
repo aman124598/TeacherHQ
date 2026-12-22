@@ -1,0 +1,11 @@
+import type React from "react"
+import Header from "@/components/header"
+
+export default function LeaveLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-screen bg-background flex flex-col transition-colors duration-300">
+      <Header />
+      <main className="flex-1">{children}</main>
+    </div>
+  )
+}

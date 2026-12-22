@@ -1,6 +1,6 @@
 "use client"
 
-import { watchAttendance } from "@/lib/firebase/firestore"
+import { watchAttendance, watchAssignedTasks, type TaskData } from "@/lib/firebase/firestore"
 import { attendanceSummary } from "@/lib/firebase/attendance"
 import dynamic from "next/dynamic"
 import { useState, useEffect } from "react"
@@ -42,7 +42,9 @@ export default function Dashboard() {
   const [locationError, setLocationError] = useState<string | null>(null)
   const [isVerifyingLocation, setIsVerifyingLocation] = useState(false)
   const [isMounted, setIsMounted] = useState(false)
-  const [upcomingEvents, setUpcomingEvents] = useState<any[]>([])
+  const [events, setEvents] = useState<any[]>([])
+  const [assigned, setAssigned] = useState<TaskData[]>([])
+  const [taskError, setTaskError] = useState(false)
   const collegeLocation = currentBranch?.location ?? organization?.location ?? { latitude: 13.072204074042398, longitude: 77.50754474895987 }
   const [showTour, setShowTour] = useState(false)
 
@@ -55,7 +57,9 @@ export default function Dashboard() {
   const record = attendanceStats.history.find(entry => entry.date === today)
   const done = Boolean(record) || attendanceStatus === "success"
   const radius = currentBranch?.locationRadius || organization?.locationRadius || 700
-  const ready = isWithinRange && isLocationVerified && currentLocation?.scope === scopeKey()
+  const enabled = organization?.settings?.attendanceEnabled !== false
+  const needsLocation = organization?.settings?.locationVerification !== false
+  const ready = enabled && (!needsLocation || (isWithinRange && isLocationVerified && currentLocation?.scope === scopeKey()))
   function scopeKey() {
     return [user?.uid, today, collegeLocation.latitude, collegeLocation.longitude, radius].join(":")
   }
@@ -102,51 +106,31 @@ export default function Dashboard() {
 
   useEffect(() => {
     let active = true
-    setUpcomingEvents([])
-    async function loadUpcomingEvents() {
-      if (!user?.uid) return
-
-      try {
-        const { getUserEvents, getTasksForUser } = await import("@/lib/firebase/firestore")
-
-        const [events, tasks] = await Promise.all([
-          getUserEvents(user.uid),
-          getTasksForUser(user.uid, userData?.organizationId),
-        ])
-
-        const parsedEvents = events.map((event: any) => ({
-          ...event,
-          date: event.date?.seconds ? new Date(event.date.seconds * 1000) : new Date(event.date),
-        }))
-
-        const parsedTasks = tasks.filter(task => task.status !== "completed" && task.dueDate).map((task: any) => ({
-          ...task,
-          date: task.dueDate?.seconds ? new Date(task.dueDate.seconds * 1000) : (task.dueDate ? new Date(task.dueDate) : new Date()),
-          type: task.type || "task",
-        }))
-
-        const allEvents = [...parsedEvents, ...parsedTasks]
-        const today = new Date()
-        today.setHours(0, 0, 0, 0)
-
-        const upcoming = allEvents
-          .filter((event: any) => {
-            const eventDate = new Date(event.date)
-            eventDate.setHours(0, 0, 0, 0)
-            return eventDate >= today
-          })
-          .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime())
-
-
-        if (active) setUpcomingEvents(upcoming)
-      } catch (error) {
-        console.error("Error loading events:", error)
-      }
-    }
-
-    loadUpcomingEvents()
-    return () => { active = false }
+    setEvents([])
+    setAssigned([])
+    setTaskError(false)
+    if (!user?.uid || !userData?.organizationId) return
+    const uid = user.uid
+    import("@/lib/firebase/firestore").then(async ({ getUserEvents }) => {
+      const rows = await getUserEvents(uid)
+      if (active) setEvents(rows.map(row => ({
+        ...row, date: row.date?.toDate?.() ?? new Date(row.date),
+      })))
+    })
+    const stop = watchAssignedTasks(uid, userData.organizationId, setAssigned, () => setTaskError(true))
+    return () => { active = false; stop() }
   }, [user?.uid, userData?.organizationId])
+
+  const start = new Date()
+  start.setHours(0, 0, 0, 0)
+  const upcomingEvents = [
+    ...events.filter(event => event.date >= start),
+    ...assigned.map(task => {
+      const due = task.dueDate?.toDate?.() ?? (task.dueDate ? new Date(task.dueDate) : null)
+      const date = due ? new Date(due.toISOString().slice(0, 10) + "T00:00:00") : start
+      return { ...task, date, undated: !due, overdue: date < start }
+    })
+  ].sort((a, b) => a.date.getTime() - b.date.getTime())
 
 
   useEffect(() => {
@@ -248,7 +232,7 @@ export default function Dashboard() {
   }
 
   const handleAttendanceSubmit = async () => {
-    if (currentLocation && Date.now() >= currentLocation.expires) {
+    if (needsLocation && currentLocation && Date.now() >= currentLocation.expires) {
       setCurrentLocation(null)
       setLocationError("Location expired. Verify again before checking in.")
       return
@@ -274,7 +258,7 @@ export default function Dashboard() {
         userData?.organizationId || null,
         userData?.branchId || null,
         userData?.departmentId || null,
-        currentLocation ? {
+        needsLocation && currentLocation ? {
           latitude: currentLocation.latitude,
           longitude: currentLocation.longitude,
           distance: currentLocation.distance,
@@ -366,39 +350,39 @@ export default function Dashboard() {
                 <h2 className="text-2xl font-semibold tracking-tight">{done ? "Checked in" : ready ? "Ready to check in" : "Daily check-in"}</h2>
                 <p className="mt-2 text-sm leading-6 text-indigo-100">
                   {done ? record?.timeIn ? "Attendance saved at " + record.timeIn : "Attendance saved for today."
-                    : locationError || (attendanceStatus === "error" ? "Could not save attendance. Check your connection and retry."
-                    : isVerifyingLocation ? "Checking GPS sample " + sample + " of 3?"
-                    : currentLocation ? Math.round(currentLocation.distance) + " m from campus ? " + (ready ? "Within range" : "Outside the " + radius + " m radius")
+                    : !enabled ? "Your organization has paused attendance." : locationError || (attendanceStatus === "error" ? "Could not save attendance. Check your connection and retry."
+                    : !needsLocation ? "Your organization allows check-in without location verification." : isVerifyingLocation ? "Checking GPS sample " + sample + " of 3…"
+                    : currentLocation ? Math.round(currentLocation.distance) + " m from campus · " + (ready ? "Within range" : "Outside the " + radius + " m radius")
                     : "Verify your location within " + radius + " m of campus to mark attendance.")}
                 </p>
               </div>
               {done ? <Link className="inline-flex items-center gap-2 font-medium" href="/statistics"><CheckCircle size={18}/> View attendance history</Link> :
                 <div className="flex flex-wrap items-center gap-3">
                   <Button className="h-12 rounded-xl bg-white px-6 font-semibold text-indigo-950 hover:bg-indigo-50"
-                    disabled={isVerifyingLocation || isMarkingAttendance}
+                    disabled={!enabled || isVerifyingLocation || isMarkingAttendance}
                     onClick={ready ? handleAttendanceSubmit : getLocation}>
-                    {isMarkingAttendance ? "Saving?" : isVerifyingLocation ? "Locating?" : ready ? "Mark attendance" : locationError || currentLocation ? "Retry location" : "Verify location"}
+                    {!enabled ? "Check-in paused" : isMarkingAttendance ? "Saving…" : isVerifyingLocation ? "Locating…" : ready ? "Mark attendance" : locationError || currentLocation ? "Retry location" : "Verify location"}
                   </Button>
-                  {ready && !isMarkingAttendance && <button className="text-sm underline" onClick={getLocation}>Recheck</button>}
+                  {ready && needsLocation && !isMarkingAttendance && <button className="text-sm underline" onClick={getLocation}>Recheck</button>}
                 </div>}
             </div>
           </section>
           <Card className="rounded-3xl p-6">
             <div className="flex items-center justify-between">
               <h2 className="font-semibold">Attendance</h2>
-              <Link href="/statistics" className="text-sm font-medium text-indigo-600 dark:text-indigo-300">Full report ?</Link>
+              <Link href="/statistics" className="text-sm font-medium text-indigo-600 dark:text-indigo-300">Full report →</Link>
             </div>
-            {statsError ? <p role="alert">Unable to load records. Reload to retry.</p> : !summary ? <p>Loading?</p> :
+            {statsError ? <p role="alert">Unable to load records. Reload to retry.</p> : !summary ? <p>Loading…</p> :
               <>
                 <div className="my-5 flex items-center gap-5">
                   <div className="grid h-24 w-24 shrink-0 place-items-center rounded-full bg-muted" style={{backgroundImage: `conic-gradient(#6455da ${summary.percentage}%, transparent 0)`}}>
-                    <span className="grid h-20 w-20 place-items-center rounded-full bg-card text-xl font-bold">{summary.total ? summary.percentage + "%" : "?"}</span>
+                    <span className="grid h-20 w-20 place-items-center rounded-full bg-card text-xl font-bold">{summary.total ? summary.percentage + "%" : "—"}</span>
                   </div>
                   <div className="text-sm leading-7"><p><b>{summary.present}</b> present</p><p><b>{summary.absent}</b> absent</p><p className="text-muted-foreground">{summary.total} recorded days</p></div>
                 </div>
-                <p className="text-xs text-muted-foreground">Last 7 days ? UTC</p>
+                <p className="text-xs text-muted-foreground">Last 7 days · UTC</p>
                 <div className="mt-2 grid grid-cols-7 gap-1">
-                  {week.map(({ date, status }) => <span key={date} title={date + " ? " + status} aria-label={date + " " + status}
+                  {week.map(({ date, status }) => <span key={date} title={date + " · " + status} aria-label={date + " " + status}
                     className={"rounded-lg py-2 text-center text-xs font-semibold " + (status === "present" ? "bg-emerald-100 text-emerald-900" : status === "absent" ? "bg-rose-100 text-rose-900" : "bg-muted text-muted-foreground")}>
                     {date.slice(-2)}</span>)}
                 </div>
@@ -412,20 +396,21 @@ export default function Dashboard() {
         </nav>
         <div className="grid items-start gap-5 md:grid-cols-2">
           <Card className="min-w-0 rounded-3xl p-6">
-            <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold">Coming up</h2><Link className="text-sm text-indigo-600 dark:text-indigo-300" href="/important-dates">Calendar ?</Link></div>
-            {!upcomingEvents.length && <p className="py-6 text-sm text-muted-foreground">No upcoming events or deadlines.</p>}
+            <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold">Agenda &amp; notices</h2><Link className="text-sm text-indigo-600 dark:text-indigo-300" href="/important-dates">Calendar →</Link></div>
+            {taskError && <p role="alert">Assignments unavailable. Reload to retry.</p>}
+            {!taskError && !upcomingEvents.length && <p className="py-6 text-sm text-muted-foreground">No upcoming events or deadlines.</p>}
             {upcomingEvents.slice(0, expanded ? undefined : 3).map((event, i) =>
               <details key={event.id + i} className="border-t py-3">
                 <summary className="flex cursor-pointer items-center gap-3">
-                  <span className="w-14 shrink-0 rounded-xl bg-muted py-2 text-center text-xs font-medium">{event.date.toLocaleDateString(undefined,{month:"short",day:"numeric"})}</span>
-                  <span className="min-w-0 flex-1 break-words text-sm font-medium">{event.title}</span>
+                  <span className="w-14 shrink-0 rounded-xl bg-muted py-2 text-center text-xs font-medium">{event.undated ? "Open" : event.date.toLocaleDateString(undefined,{month:"short",day:"numeric"})}</span>
+                  <span className="min-w-0 flex-1 break-words text-sm font-medium">{event.overdue && <span className="mr-2 text-red-600">Overdue</span>}{event.title}</span>
                   <span className={"rounded-md px-2 py-1 text-xs " + getBadgeColor(event.type)}>{event.type || "Event"}</span>
                 </summary>
-                <p className="mt-3 whitespace-pre-line break-words text-sm text-muted-foreground">{event.description || event.date.toLocaleDateString(undefined,{dateStyle:"full"})}</p>
+                <p className="mt-3 whitespace-pre-line break-words text-sm text-muted-foreground">{event.description || (event.undated ? "No deadline" : event.date.toLocaleDateString(undefined,{dateStyle:"full"}))}</p>
               </details>)}
             {upcomingEvents.length > 3 && <Button variant="outline" className="mt-3 w-full" onClick={() => setExpanded(!expanded)}>{expanded ? "Show fewer" : "Show all " + upcomingEvents.length}</Button>}
           </Card>
-          <Card className="min-w-0 rounded-3xl p-6"><h2 className="mb-4 text-lg font-semibold">My tasks</h2><TodoList /></Card>
+          <Card className="min-w-0 rounded-3xl p-6"><h2 className="mb-4 text-lg font-semibold">My tasks</h2><TodoList key={user?.uid} /></Card>
         </div>
       </div>
     </>

@@ -1,4 +1,4 @@
-import { getFirestore, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, query, where, serverTimestamp, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { runTransaction, getDocsFromServer, limit, getFirestore, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, query, where, serverTimestamp, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { getFirebaseApp } from './config';
 
 const getDb = () => getFirestore(getFirebaseApp());
@@ -505,7 +505,7 @@ export const userHasOrganization = async (userId: string): Promise<{ hasOrg: boo
 
 // --- Branch Management ---
 
-export const createBranch = async (organizationId: string, data: { name: string; address?: string }) => {
+export const createBranch = async (organizationId: string, data: Pick<Branch, "name" | "address" | "location" | "locationRadius">) => {
   try {
     const db = getDb();
     const branchRef = doc(collection(db, 'organizations', organizationId, 'branches'));
@@ -514,6 +514,7 @@ export const createBranch = async (organizationId: string, data: { name: string;
       organizationId,
       name: data.name,
       address: data.address || '',
+      ...(data.location && { location: data.location, locationRadius: data.locationRadius ?? 700 }),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -530,7 +531,7 @@ export const getBranches = async (organizationId: string): Promise<Branch[]> => 
     const db = getDb();
     const q = collection(db, 'organizations', organizationId, 'branches');
     const snap = await getDocs(q);
-    return snap.docs.map(d => d.data() as Branch);
+    return snap.docs.map(d => ({ ...d.data(), id: d.id } as Branch));
   } catch (error) {
     console.error('Error fetching branches:', error);
     return [];
@@ -563,7 +564,12 @@ export const createDepartment = async (organizationId: string, branchId: string,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
-    await setDoc(deptRef, department);
+    await runTransaction(db, async tx => {
+      const parent = doc(db, "organizations", organizationId, "branches", branchId)
+      if (!(await tx.get(parent)).exists()) throw new Error("Branch no longer exists")
+      tx.update(parent, { updatedAt: serverTimestamp() })
+      tx.set(deptRef, department)
+    })
     return { success: true, department };
   } catch (error) {
     console.error('Error creating department:', error);
@@ -576,7 +582,7 @@ export const getDepartmentsOnBranch = async (organizationId: string, branchId: s
     const db = getDb();
     const q = collection(db, 'organizations', organizationId, 'branches', branchId, 'departments');
     const snap = await getDocs(q);
-    return snap.docs.map(d => d.data() as Department);
+    return snap.docs.map(d => ({ ...d.data(), id: d.id } as Department));
   } catch (error) {
     console.error('Error fetching departments:', error);
     return [];
@@ -612,3 +618,24 @@ export const updateDepartment = async (organizationId: string, branchId: string,
     return { success: false, error };
   }
 };
+
+
+// Assignments and department creation also touch the parent so a concurrent
+// change forces the transaction to retry the empty-unit checks.
+export async function deleteEmptyUnit(orgId: string, branchId: string, departmentId?: string) {
+  const db = getDb()
+  const branch = doc(db, "organizations", orgId, "branches", branchId)
+  const target = departmentId ? doc(branch, "departments", departmentId) : branch
+  return runTransaction(db, async tx => {
+    const unit = await tx.get(target)
+    if (!unit.exists() || unit.data().organizationId !== orgId) throw new Error("Unit unavailable")
+    const members = query(collection(db, "users"), where("organizationId", "==", orgId),
+      where(departmentId ? "departmentId" : "branchId", "==", departmentId || branchId), limit(1))
+    if (!(await getDocsFromServer(members)).empty) return "Reassign members before deleting."
+    if (!departmentId && !(await getDocsFromServer(query(collection(branch, "departments"), limit(1)))).empty) {
+      return "Remove empty departments before deleting this branch."
+    }
+    tx.delete(target)
+    return null
+  })
+}

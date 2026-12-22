@@ -1,3 +1,4 @@
+import { Toaster } from "@/components/ui/toaster"
 import type React from "react"
 import type { Metadata } from "next"
 import { Inter } from "next/font/google"
@@ -14,7 +15,7 @@ const inter = Inter({ subsets: ["latin"] })
 export const metadata: Metadata = {
   title: "TeacherHQ",
   description: "Location-based attendance system for teachers",
-  generator: 'v0.dev'
+  applicationName: "TeacherHQ"
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AuthProvider>
             <DarkModeWrapper>
               {children}
+              <Toaster />
               <ApkDownloadPopup />
             </DarkModeWrapper>
           </AuthProvider>

@@ -1,7 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { getAllUsers, updateUser, deleteUser } from "@/lib/firebase/firestore"
+import { toast } from "@/hooks/use-toast"
+
+import { useSearchParams } from "next/navigation"
+import { Suspense, useEffect, useState } from "react"
+import { adminRoster, saveMember, deleteUser } from "@/lib/firebase/firestore"
 import { UserData } from "@/lib/firebase/auth"
 import { useAuth } from "@/lib/firebase/AuthContext"
 import { getPlanDetails } from "@/lib/config/plans"
@@ -15,12 +18,20 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { Search, Calendar, BarChart2, Pencil, Trash2, Loader2, RefreshCw, UserPlus, Building2, Layers } from "lucide-react"
-import { getBranches, getAllDepartmentsForOrg, Branch, Department } from "@/lib/firebase/organizations"
+import { getBranches, getDepartmentsOnBranch, Branch, Department } from "@/lib/firebase/organizations"
 import Link from "next/link"
 
 export default function ManageUsersPage() {
-  const { organization } = useAuth()
+  return <Suspense fallback={<p>Loading members...</p>}><Directory/></Suspense>
+}
+
+function Directory() {
+  const params = useSearchParams()
+  const deptId = params.get("deptId")
+  const [role, setRole] = useState("all")
+  const { organization, user: account, refreshUserData } = useAuth()
   const [users, setUsers] = useState<UserData[]>([])
+  const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")
   const [editingUser, setEditingUser] = useState<UserData | null>(null)
@@ -29,7 +40,7 @@ export default function ManageUsersPage() {
   const [editForm, setEditForm] = useState({
     displayName: "",
     email: "",
-    role: "teacher" as UserData["role"],
+    organizationRole: "teacher" as NonNullable<UserData["organizationRole"]>,
     teacherId: "",
     department: "",
     branchId: "",
@@ -41,28 +52,31 @@ export default function ManageUsersPage() {
 
   const loadInitialData = async () => {
     setLoading(true)
-    if (organization?.id) {
-      const [allUsers, branches, depts] = await Promise.all([
-        getAllUsers(organization.id),
-        getBranches(organization.id),
-        getAllDepartmentsForOrg(organization.id)
+    setFailed(false)
+    try {
+      if (!organization?.id) return
+      const [allUsers, branches] = await Promise.all([
+        adminRoster({ kind: "organization", organizationId: organization.id }),
+        getBranches(organization.id)
       ])
+      const departments = await Promise.all(branches.map(branch => getDepartmentsOnBranch(organization.id, branch.id)))
       setUsers(allUsers)
       setAvailableBranches(branches)
-      setAvailableDepartments(depts)
-    } else {
-      setUsers([])
-      setAvailableBranches([])
-      setAvailableDepartments([])
+      setAvailableDepartments(departments.flat())
+    } catch {
+      setFailed(true)
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   useEffect(() => {
     loadInitialData()
   }, [organization?.id])
 
-  const filteredUsers = users.filter(user =>
+  const departmentNames = new Map(availableDepartments.map(d => [d.id, d.name]))
+  const filteredUsers = users.filter(user => (!deptId || user.departmentId === deptId) &&
+    (role === "all" || (user.organizationRole || user.role) === role)).filter(user =>
     user.displayName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     user.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     (user.teacherId && String(user.teacherId).includes(searchTerm))
@@ -73,7 +87,7 @@ export default function ManageUsersPage() {
     setEditForm({
       displayName: user.displayName || "",
       email: user.email || "",
-      role: user.role || "teacher",
+      organizationRole: user.organizationRole || "teacher",
       teacherId: user.teacherId || "",
       department: user.department || "",
       branchId: user.branchId || "",
@@ -82,19 +96,37 @@ export default function ManageUsersPage() {
   }
 
   const handleSaveEdit = async () => {
-    if (!editingUser) return
+    if (!editingUser || !organization) return
     setSaving(true)
 
-    const result = await updateUser(editingUser.uid, editForm)
+    const { displayName, organizationRole, teacherId } = editForm
+    const branchId = editForm.branchId === "none" ? "" : editForm.branchId
+    const departmentId = editForm.departmentId === "none" ? "" : editForm.departmentId
+    const department = availableDepartments.find(d => d.id === departmentId && d.branchId === branchId)
+    if (!displayName.trim() || (departmentId && !department) ||
+        (branchId && !availableBranches.some(b => b.id === branchId)) ||
+        (organizationRole === "branch_admin" && !branchId) || (organizationRole === "hod" && !department)) {
+      setSaving(false)
+      toast({ title: "Check name, branch and department for this role.", variant: "destructive" })
+      return
+    }
+    const changes = {
+      displayName: displayName.trim(), teacherId: teacherId.trim(), branchId, departmentId,
+      department: department?.name ?? (editingUser.departmentId ? "" : editForm.department),
+      ...(editingUser.uid !== account?.uid && editingUser.role !== "admin" && editingUser.uid !== organization?.adminId &&
+        editingUser.organizationRole !== "admin" && { organizationRole }),
+    }
+    const result = await saveMember(organization.id, editingUser, changes)
 
     if (result.success) {
       // Update local state
       setUsers(users.map(u =>
-        u.uid === editingUser.uid ? { ...u, ...editForm } : u
+        u.uid === editingUser.uid ? { ...u, ...changes } : u
       ))
       setEditingUser(null)
+      toast({ title: "Member updated" })
     } else {
-      alert("Failed to update user")
+      toast({ title: "Failed to update user", variant: "destructive" })
     }
 
     setSaving(false)
@@ -105,16 +137,18 @@ export default function ManageUsersPage() {
   }
 
   const handleConfirmDelete = async () => {
-    if (!deletingUser) return
+    if (!deletingUser || !organization || account?.uid === deletingUser.uid) return
     setSaving(true)
 
-    const result = await deleteUser(deletingUser.uid)
+    const result = await deleteUser(deletingUser.uid, organization.id)
 
     if (result.success) {
       setUsers(users.filter(u => u.uid !== deletingUser.uid))
       setDeletingUser(null)
+      toast({ title: "Profile and attendance removed" })
+      void refreshUserData()
     } else {
-      alert("Failed to delete user")
+      toast({ title: "Failed to delete user", variant: "destructive" })
     }
 
     setSaving(false)
@@ -124,8 +158,8 @@ export default function ManageUsersPage() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-cyan-600 bg-clip-text text-transparent">
-            Manage Users
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
+            People
           </h1>
           <div className="flex items-center gap-2 mt-1">
             <p className="text-muted-foreground italic">
@@ -153,7 +187,7 @@ export default function ManageUsersPage() {
           <Button
             variant="outline"
             size="icon"
-            onClick={loadInitialData}
+            aria-label="Refresh members" onClick={loadInitialData}
             disabled={loading}
             className="shrink-0"
           >
@@ -171,7 +205,23 @@ export default function ManageUsersPage() {
         </div>
       </div>
 
-      <Card className="dark:bg-slate-800/50 dark:border-slate-700">
+      <div className="flex flex-wrap items-center gap-3">
+        <Select value={role} onValueChange={setRole}>
+          <SelectTrigger aria-label="Filter by role" className="w-48"><SelectValue/></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All roles</SelectItem>
+            <SelectItem value="teacher">Teachers</SelectItem>
+            <SelectItem value="branch_admin">Branch admins</SelectItem>
+            <SelectItem value="hod">Department heads</SelectItem>
+            <SelectItem value="admin">Admins</SelectItem>
+          </SelectContent>
+        </Select>
+        {deptId && <Link href="/admin/users" className="text-sm text-primary">Clear department filter</Link>}
+        <span className="text-sm text-muted-foreground">{filteredUsers.length} members</span>
+        <Button className="ml-auto" asChild><Link href="/org/members"><UserPlus/>Invite members</Link></Button>
+      </div>
+      {failed && <p role="alert">Unable to refresh members. Check your connection and retry.</p>}
+      <Card className="bg-card">
         <CardContent className="p-0">
           <Table>
             <TableHeader>
@@ -210,14 +260,14 @@ export default function ManageUsersPage() {
                     </TableCell>
                     <TableCell>
                       <Badge variant={user.role === 'admin' ? "default" : "secondary"} className={user.role === 'admin' ? "bg-purple-500" : ""}>
-                        {user.role || 'user'}
+                        {user.role === "admin" ? "Platform admin" : (user.organizationRole || "teacher").replace("_", " ")}
                       </Badge>
                     </TableCell>
                     <TableCell className="font-mono text-sm dark:text-gray-300">
                       {user.teacherId || "-"}
                     </TableCell>
                     <TableCell className="dark:text-gray-300">
-                      {user.department || "-"}
+                      {departmentNames.get(user.departmentId || "") || user.department || "-"}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
@@ -245,6 +295,8 @@ export default function ManageUsersPage() {
                         <Button
                           size="sm"
                           variant="outline"
+                          disabled={user.uid === account?.uid || user.uid === organization?.adminId || user.organizationRole === "admin" || user.role === "admin"}
+                          aria-label={"Delete profile for " + user.displayName}
                           onClick={() => handleDeleteClick(user)}
                           className="h-8 border-red-200 hover:bg-red-50 hover:text-red-600 dark:border-red-900 dark:hover:bg-red-900/30"
                         >
@@ -283,23 +335,28 @@ export default function ManageUsersPage() {
               <Input
                 type="email"
                 value={editForm.email}
-                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                readOnly aria-label="Sign-in email (read only)"
                 className="dark:bg-slate-900"
               />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Role</Label>
-                <Select value={editForm.role} onValueChange={(val) => setEditForm({ ...editForm, role: val === "admin" ? "admin" : "teacher" })}>
+                <Select value={editForm.organizationRole}
+                  disabled={editingUser?.uid === account?.uid || editingUser?.role === "admin" || editingUser?.organizationRole === "admin" || editingUser?.uid === organization?.adminId}
+                  onValueChange={value => {
+                    if (value === "teacher" || value === "branch_admin" || value === "hod")
+                      setEditForm({ ...editForm, organizationRole: value })
+                  }}>
                   <SelectTrigger className="dark:bg-slate-900">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="teacher">Teacher</SelectItem>
-                    <SelectItem value="admin">Organization Admin</SelectItem>
+                    {editingUser?.organizationRole === "admin" && <SelectItem value="admin">Organization admin</SelectItem>}
                     <SelectItem value="branch_admin">Branch Admin</SelectItem>
                     <SelectItem value="hod">HOD</SelectItem>
-                    <SelectItem value="staff">Staff</SelectItem>
+
                   </SelectContent>
                 </Select>
               </div>
@@ -317,7 +374,7 @@ export default function ManageUsersPage() {
                 <Label>Campus Branch</Label>
                 <Select
                   value={editForm.branchId}
-                  onValueChange={(val) => setEditForm({ ...editForm, branchId: val })}
+                  onValueChange={(val) => setEditForm({ ...editForm, branchId: val, departmentId: "none" })}
                 >
                   <SelectTrigger className="dark:bg-slate-900">
                     <SelectValue placeholder="Select Branch" />
@@ -333,7 +390,7 @@ export default function ManageUsersPage() {
               <div className="space-y-2">
                 <Label>Department</Label>
                 <Select
-                  value={editForm.departmentId}
+                  disabled={!editForm.branchId || editForm.branchId === "none"} value={editForm.departmentId}
                   onValueChange={(val) => setEditForm({ ...editForm, departmentId: val })}
                 >
                   <SelectTrigger className="dark:bg-slate-900">
@@ -342,7 +399,7 @@ export default function ManageUsersPage() {
                   <SelectContent>
                     <SelectItem value="none">None</SelectItem>
                     {availableDepartments
-                      .filter(d => !editForm.branchId || editForm.branchId === 'none' || d.branchId === editForm.branchId)
+                      .filter(d => d.branchId === editForm.branchId)
                       .map(d => (
                         <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
                       ))
@@ -356,8 +413,8 @@ export default function ManageUsersPage() {
             <Button variant="outline" onClick={() => setEditingUser(null)}>Cancel</Button>
             <Button
               onClick={handleSaveEdit}
-              disabled={saving}
-              className="bg-gradient-to-r from-purple-500 to-indigo-600 text-white"
+              disabled={saving || !editForm.displayName.trim()}
+              className="bg-indigo-700 text-white hover:bg-indigo-800"
             >
               {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
               Save Changes
@@ -373,7 +430,7 @@ export default function ManageUsersPage() {
             <DialogTitle className="text-red-600">Delete User</DialogTitle>
             <DialogDescription>
               Are you sure you want to delete <strong>{deletingUser?.displayName}</strong>?
-              This will also remove their schedule and attendance data. This action cannot be undone.
+              This permanently removes their profile, schedule and attendance. Their Firebase sign-in account remains.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">

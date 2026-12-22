@@ -105,10 +105,10 @@ export default function Statistics() {
   }
 
   return (
-    <div className="container mx-auto px-4 py-8 animate-fade-in">
+    <div className="container mx-auto space-y-6 px-4 py-6 sm:px-8 sm:py-10">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
         <div className="flex items-center">
-          <div className="p-3 bg-gradient-green rounded-xl mr-4 shadow-lg">
+          <div className="mr-4 rounded-2xl bg-indigo-700 p-3">
             <BarChart4 className="h-7 w-7 text-white" />
           </div>
           <div>
@@ -131,7 +131,7 @@ export default function Statistics() {
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        <Card className="hover-card border-l-4 border-l-blue-500 dark:bg-slate-800/50 dark:border-slate-700">
+        <Card className="border-l-4 border-l-blue-500 bg-card">
           <CardContent className="pt-6">
             <div className="flex justify-between items-center mb-2">
               <span className="text-sm font-medium text-muted-foreground">Present Days</span>
@@ -145,7 +145,7 @@ export default function Statistics() {
           </CardContent>
         </Card>
 
-        <Card className="hover-card border-l-4 border-l-red-500 dark:bg-slate-800/50 dark:border-slate-700">
+        <Card className="border-l-4 border-l-red-500 bg-card">
           <CardContent className="pt-6">
             <div className="flex justify-between items-center mb-2">
               <span className="text-sm font-medium text-muted-foreground">Absent Days</span>
@@ -159,7 +159,7 @@ export default function Statistics() {
           </CardContent>
         </Card>
 
-        <Card className="hover-card border-l-4 border-l-green-500 dark:bg-slate-800/50 dark:border-slate-700">
+        <Card className="border-l-4 border-l-green-500 bg-card">
           <CardContent className="pt-6">
             <div className="flex justify-between items-center mb-2">
               <span className="text-sm font-medium text-muted-foreground">Attendance Rate</span>
@@ -174,7 +174,7 @@ export default function Statistics() {
           </CardContent>
         </Card>
 
-        <Card className="hover-card border-l-4 border-l-purple-500 dark:bg-slate-800/50 dark:border-slate-700">
+        <Card className="border-l-4 border-l-purple-500 bg-card">
           <CardContent className="pt-6">
             <div className="flex justify-between items-center mb-2">
               <span className="text-sm font-medium text-muted-foreground">Recorded Days</span>
@@ -187,7 +187,7 @@ export default function Statistics() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card className="hover-card dark:bg-slate-800/50 dark:border-slate-700">
+        <Card className="bg-card">
           <CardHeader>
             <CardTitle className="dark:text-white">Monthly Attendance</CardTitle>
           </CardHeader>
@@ -218,7 +218,7 @@ export default function Statistics() {
           </CardContent>
         </Card>
 
-        <Card className="hover-card dark:bg-slate-800/50 dark:border-slate-700">
+        <Card className="bg-card">
           <CardHeader>
             <CardTitle className="dark:text-white">Calendar for {monthKey} (UTC)</CardTitle>
           </CardHeader>
@@ -238,7 +238,7 @@ export default function Statistics() {
         </Card>
       </div>
 
-      <Card className="mt-6 hover-card dark:bg-slate-800/50 dark:border-slate-700">
+      <Card className="mt-6 bg-card">
         <CardHeader>
           <CardTitle className="dark:text-white">Attendance Overview</CardTitle>
         </CardHeader>

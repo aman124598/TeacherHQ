@@ -96,19 +96,14 @@ export default function JoinOrganizationPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-purple-50 to-blue-50 dark:from-slate-900 dark:via-slate-900 dark:to-slate-800 flex items-center justify-center p-4">
-      {/* Background decorations */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-20 left-20 w-72 h-72 bg-teal-400/20 rounded-full blur-3xl animate-pulse"></div>
-        <div className="absolute bottom-20 right-20 w-96 h-96 bg-green-400/20 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }}></div>
-      </div>
-
-      <Card className="w-full max-w-md relative z-10 shadow-2xl dark:bg-slate-800/90 backdrop-blur-sm border-0 overflow-hidden">
+      <Card className="w-full max-w-md overflow-hidden">
+        <div className="bg-[#292664] px-6 py-5 text-center text-lg font-semibold text-white">TeacherHQ invitation</div>
         {joined ? (
           // Success state
           <>
-            <div className="absolute inset-0 bg-gradient-to-br from-green-500/10 to-teal-500/10"></div>
+            <div className="hidden"></div>
             <CardHeader className="text-center relative">
-              <div className="mx-auto w-20 h-20 rounded-full bg-gradient-to-r from-green-500 to-teal-500 flex items-center justify-center mb-4 shadow-lg animate-bounce">
+              <div className="mx-auto w-20 h-20 rounded-full bg-gradient-to-r from-green-500 to-teal-500 flex items-center justify-center mb-4 shadow-sm">
                 <CheckCircle className="h-10 w-10 text-white" />
               </div>
               <CardTitle className="text-2xl">Welcome to {organization?.name}!</CardTitle>
@@ -141,7 +136,7 @@ export default function JoinOrganizationPage() {
           // Organization found - show join option
           <>
             <CardHeader className="text-center">
-              <div className="w-20 h-20 rounded-2xl bg-gradient-to-r from-teal-600 to-green-600 flex items-center justify-center mx-auto mb-4 shadow-lg">
+              <div className="w-20 h-20 rounded-2xl bg-gradient-to-r from-teal-600 to-green-600 flex items-center justify-center mx-auto mb-4 shadow-sm">
                 <Building2 className="h-10 w-10 text-white" />
               </div>
               <CardTitle className="text-2xl">Join {organization?.name}</CardTitle>

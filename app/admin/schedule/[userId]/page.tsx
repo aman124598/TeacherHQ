@@ -1,7 +1,9 @@
 "use client"
 
+import { toast } from "@/hooks/use-toast"
+
 import { useEffect, useState } from "react"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
 import { getTeacherSchedule, updateTeacherSchedule } from "@/lib/firebase/firestore"
 import { doc, getDoc, getFirestore } from "firebase/firestore" 
 import { getFirebaseApp } from "@/lib/firebase/config"
@@ -12,15 +14,15 @@ import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Loader2, Save, ArrowLeft, RefreshCw } from "lucide-react"
 import Link from "next/link"
-import { toast } from "sonner" // Assuming sonner is installed, otherwise standard alert
 
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-const PERIODS_COUNT = 9
-const TIMINGS = ['08:30-09:30', '09:30-10:30', '10:30-10:50 (Break)', '10:50-11:50', '11:50-12:50', '12:50-13:45 (Lunch)', '13:45-14:40', '14:40-15:35', '15:35-16:30']
+import { adminScope, inScope } from "@/lib/admin-scope"
+import { DAYS, PERIODS_COUNT, TIMINGS } from "@/lib/timetable"
+import { useAuth } from "@/lib/firebase/AuthContext"
 
 export default function ScheduleEditor() {
   const params = useParams()
-  const router = useRouter()
+  const { organization, userData } = useAuth()
+  const [dirty, setDirty] = useState(false)
   const userId = params.userId as string
 
   const [loading, setLoading] = useState(true)
@@ -30,6 +32,10 @@ export default function ScheduleEditor() {
   const [activeDay, setActiveDay] = useState("Monday")
 
   useEffect(() => {
+    let active = true
+    setLoading(true)
+    setSchedule(null)
+    setUser(null)
     async function loadData() {
       try {
         const db = getFirestore(getFirebaseApp())
@@ -37,6 +43,7 @@ export default function ScheduleEditor() {
         // Fetch User Details
         const userRef = doc(db, 'users', userId)
         const userSnap = await getDoc(userRef)
+        if (!active || !inScope(adminScope(userData, organization), userSnap.data() ?? null)) return
         if (userSnap.exists()) {
           setUser(userSnap.data() as UserData)
         }
@@ -44,6 +51,7 @@ export default function ScheduleEditor() {
         // Fetch Schedule
         const scheduleData = await getTeacherSchedule(userId)
         
+        if (!active) return
         if (scheduleData && scheduleData.days) {
           setSchedule(scheduleData)
         } else {
@@ -61,26 +69,30 @@ export default function ScheduleEditor() {
       } catch (error) {
         console.error("Error loading data", error)
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
     loadData()
-  }, [userId])
+    return () => { active = false }
+  }, [userId, organization, userData])
 
   const handlePeriodChange = (dayIndex: number, periodIndex: number, value: string) => {
-    const newSchedule = { ...schedule }
+    setDirty(true)
+    const newSchedule = structuredClone({ days: schedule.days })
     newSchedule.days[dayIndex].periods[periodIndex] = value
-    setSchedule(newSchedule)
+    setSchedule({ ...schedule, days: newSchedule.days })
   }
 
   const handleSave = async () => {
     setSaving(true)
     try {
-      await updateTeacherSchedule(userId, schedule)
-      alert("Schedule updated successfully!") // Replace with toast if available
+      const result = await updateTeacherSchedule(userId, schedule)
+      if (!result.success) throw result.error
+      setDirty(false)
+      toast({ title: "Schedule saved" })
     } catch (error) {
       console.error("Failed to save", error)
-      alert("Failed to save schedule")
+      toast({ title: "Failed to save schedule", variant: "destructive" })
     } finally {
       setSaving(false)
     }
@@ -94,12 +106,14 @@ export default function ScheduleEditor() {
     )
   }
 
+  if (!schedule || !user) return <div role="alert">Schedule unavailable. <Link className="underline" href="/admin/schedule">Return to teachers</Link></div>
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <Button variant="outline" size="icon" asChild>
-            <Link href="/admin/users">
+            <Link href="/admin/schedule" aria-label="Back to teachers">
               <ArrowLeft className="w-4 h-4" />
             </Link>
           </Button>
@@ -110,13 +124,13 @@ export default function ScheduleEditor() {
             </p>
           </div>
         </div>
-        <Button onClick={handleSave} disabled={saving} className="bg-gradient-to-r from-green-500 to-emerald-600 text-white">
+        <Button onClick={handleSave} disabled={saving || !dirty} className="bg-indigo-700 text-white hover:bg-indigo-800">
           {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-          Save Changes
+          {saving ? "Saving…" : dirty ? "Save changes" : "No changes"}
         </Button>
       </div>
 
-      <Card className="dark:bg-slate-800/50 dark:border-slate-700">
+      <Card className="bg-card">
         <CardHeader>
           <Tabs value={activeDay} onValueChange={setActiveDay} className="w-full">
             <TabsList className="w-full justify-start overflow-x-auto h-auto p-2 bg-gray-100 dark:bg-slate-900/50">
@@ -147,6 +161,7 @@ export default function ScheduleEditor() {
                          </div>
                          <div className="md:col-span-9">
                            <Input 
+                             disabled={saving} aria-label={dayData.name + " " + timeLabel}
                              value={subject} 
                              onChange={(e) => handlePeriodChange(dayIndex, pIndex, e.target.value)}
                              placeholder={isBreak ? "Break/Lunch (Optional)" : "Enter Subject / Class"}

@@ -1,5 +1,7 @@
 "use client"
 
+import { toast } from "@/hooks/use-toast"
+
 import { useState, useEffect } from "react"
 import { useAuth } from "@/lib/firebase/AuthContext"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -47,7 +49,12 @@ export default function LeavesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!user || !userData?.organizationId) return
+    if (!user || !userData?.organizationId) return toast({ title: "Join an organization first" })
+    if (!reason.trim() || endDate < startDate) return toast({ title: "Check your dates and enter a reason", variant: "destructive" })
+    if (leaves.some(l => l.organizationId === userData.organizationId && l.status !== "rejected" && l.startDate <= endDate && l.endDate >= startDate)) {
+      toast({ title: "These dates overlap an existing leave request.", variant: "destructive" })
+      return
+    }
 
     setIsSubmitting(true)
     try {
@@ -64,13 +71,15 @@ export default function LeavesPage() {
       
       const res = await applyForLeave(newLeave)
       if (res.success) {
+        toast({ title: "Request submitted" })
         setLeaves([{ ...newLeave, id: res.id, status: "pending", appliedAt: { seconds: Date.now() / 1000 } }, ...leaves])
         setShowForm(false)
         setReason("")
         setStartDate("")
         setEndDate("")
-      }
+      } else throw res.error
     } catch (error) {
+      toast({ title: "Could not submit request", variant: "destructive" })
       console.error(error)
     } finally {
       setIsSubmitting(false)
@@ -95,7 +104,7 @@ export default function LeavesPage() {
           Back to Dashboard
         </Link>
       </div>
-      <div className="flex justify-between items-center mb-8">
+      <div className="flex flex-wrap gap-4 justify-between items-center mb-8">
         <div>
           <h1 className="text-3xl font-bold text-foreground">
             Leave Management
@@ -109,14 +118,21 @@ export default function LeavesPage() {
         )}
       </div>
 
+      <div className="mb-6 grid grid-cols-3 gap-3">
+        {["pending","approved","rejected"].map(status => <Card key={status} className="p-3 sm:p-5">
+          <p className="text-sm capitalize text-muted-foreground">{status}</p>
+          <p className="mt-1 text-2xl font-semibold">{isLoading ? "…" : leaves.filter(l => l.status === status).length}</p>
+        </Card>)}
+      </div>
       {showForm && (
-        <Card className="mb-8 shadow-premium border-purple-100 dark:border-purple-900">
+        <Card className="mb-8 shadow-sm border-purple-100 dark:border-purple-900">
           <CardHeader>
             <CardTitle>New Leave Request</CardTitle>
             <CardDescription>Submit a new leave application to your admin.</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
+              {startDate && endDate >= startDate && <p className="text-sm font-medium text-primary">{1 + (Date.parse(endDate) - Date.parse(startDate)) / 86400000} calendar day(s) requested</p>}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Leave Type</Label>
@@ -139,7 +155,7 @@ export default function LeavesPage() {
                   </div>
                   <div className="space-y-2">
                     <Label>End Date</Label>
-                    <Input type="date" required value={endDate} onChange={e => setEndDate(e.target.value)} />
+                    <Input type="date" min={startDate} required value={endDate} onChange={e => setEndDate(e.target.value)} />
                   </div>
                 </div>
               </div>
@@ -163,7 +179,7 @@ export default function LeavesPage() {
         </Card>
       )}
 
-      <Card className="shadow-premium">
+      <Card className="shadow-sm">
         <CardHeader>
           <CardTitle className="flex items-center">
             <FileText className="mr-2 h-5 w-5 text-purple-500" />

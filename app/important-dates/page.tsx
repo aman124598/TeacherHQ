@@ -4,10 +4,9 @@ import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Calendar, Star } from "lucide-react"
 import ImportantDatesCalendar from "@/components/important-dates-calendar"
-import { useAuth } from "@/lib/firebase/AuthContext"
-import { getUserEvents } from "@/lib/firebase/firestore"
 
 export default function ImportantDatesPage() {
+  const [events, setEvents] = useState<any[]>([])
   const [isMounted, setIsMounted] = useState(false)
 
   useEffect(() => {
@@ -17,13 +16,13 @@ export default function ImportantDatesPage() {
   if (!isMounted) return null
 
   return (
-    <div className="container mx-auto px-4 py-8 animate-fade-in">
+    <div className="container mx-auto space-y-6 px-4 py-6 sm:px-8 sm:py-10">
       <div className="flex items-center mb-8">
-        <div className="p-3 bg-gradient-warm rounded-xl mr-4 shadow-lg">
+        <div className="mr-4 rounded-2xl bg-indigo-700 p-3">
           <Calendar className="h-7 w-7 text-white" />
         </div>
         <div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-orange-500 to-pink-500 bg-clip-text text-transparent">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground">
             Important Dates
           </h1>
           <p className="text-muted-foreground">Track your important events and deadlines</p>
@@ -31,9 +30,9 @@ export default function ImportantDatesPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-6">
-        <ImportantDatesCalendar />
+        <ImportantDatesCalendar onEvents={setEvents} />
 
-        <Card className="hover-card dark:bg-slate-800/50 dark:border-slate-700">
+        <Card className="bg-card">
           <CardHeader>
             <CardTitle className="flex items-center dark:text-white">
               <Star className="h-5 w-5 mr-2 text-yellow-500" />
@@ -43,7 +42,7 @@ export default function ImportantDatesPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              <UpcomingEvents />
+              <UpcomingEvents events={events} />
             </div>
           </CardContent>
         </Card>
@@ -53,23 +52,13 @@ export default function ImportantDatesPage() {
 }
 
 // Component to display upcoming events
-function UpcomingEvents() {
+function UpcomingEvents({ events }: { events: any[] }) {
   const [upcomingEvents, setUpcomingEvents] = useState<any[]>([])
-  const { user } = useAuth()
   const [loading, setLoading] = useState(true)
-
   useEffect(() => {
-    async function loadEvents() {
-      if (!user) return
-
+    function loadEvents() {
       try {
-        const events = await getUserEvents(user.uid)
-        
-        const parsedEvents = events.map((event: any) => ({
-          ...event,
-          date: event.date.seconds ? new Date(event.date.seconds * 1000) : new Date(event.date),
-        }))
-
+        const parsedEvents = events
         // Filter for upcoming events (today and future)
         const today = new Date()
         today.setHours(0, 0, 0, 0)
@@ -92,7 +81,7 @@ function UpcomingEvents() {
     }
 
     loadEvents()
-  }, [user])
+  }, [events])
 
   // Get badge color based on event type
   const getBadgeColor = (type: string) => {

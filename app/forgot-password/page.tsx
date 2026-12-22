@@ -1,5 +1,6 @@
 "use client"
 
+import Campus from "@/components/campus"
 import type React from "react"
 import { useState } from "react"
 import Link from "next/link"
@@ -23,33 +24,31 @@ export default function ForgotPasswordPage() {
     setIsLoading(true)
 
     const result = await resetPassword(email)
-    
+
     if (result.success) {
       setSuccess(true)
     } else {
       setError(result.error || "Failed to send reset email")
     }
-    
+
     setIsLoading(false)
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 md:p-12 bg-gradient-to-br from-gray-50 to-blue-50/30 dark:from-slate-900 dark:to-slate-800 relative overflow-hidden">
-      {/* Decorative elements */}
-      <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-purple opacity-10 rounded-full blur-3xl"></div>
-      <div className="absolute bottom-0 left-0 w-64 h-64 bg-gradient-teal opacity-10 rounded-full blur-3xl"></div>
-      
-      <Card className="w-full max-w-md shadow-premium border-0 dark:border dark:border-slate-700 animate-fade-in backdrop-blur-sm bg-white/95 dark:bg-slate-800/95 relative z-10">
-        <CardHeader className="space-y-2 pb-4">
-          <div className="flex justify-center mb-2">
-            <div className="p-3 bg-gradient-blue rounded-2xl shadow-lg">
-              <School className="h-10 w-10 text-white" />
-            </div>
-          </div>
-          <CardTitle className="text-3xl font-bold text-center text-purple-700 dark:text-white">
+    <div className="grid min-h-screen bg-background md:grid-cols-2">
+      <aside className="relative flex flex-col justify-between overflow-hidden bg-[#292664] p-6 pb-0 text-white md:p-0">
+        <div className="pb-6 md:p-12 lg:p-16">
+          <Link href="/" className="text-2xl font-bold tracking-tight">TeacherHQ</Link>
+          <h1 className="mt-12 hidden max-w-md text-5xl font-semibold tracking-tight md:block">Get back to your workspace.</h1>
+        </div>
+        <Campus className="absolute bottom-0 right-0 w-28 md:static md:w-full"/>
+      </aside>
+      <Card className="mx-auto my-6 w-[94%] max-w-lg self-center sm:my-10">
+        <CardHeader>
+          <CardTitle className="text-2xl font-bold">
             Reset Password
           </CardTitle>
-          <CardDescription className="text-center text-base dark:text-slate-400">
+          <CardDescription className="text-base text-muted-foreground">
             Enter your email to receive a password reset link
           </CardDescription>
         </CardHeader>
@@ -63,7 +62,7 @@ export default function ForgotPasswordPage() {
                 </AlertDescription>
               </Alert>
               <Link href="/">
-                <Button className="w-full h-11 bg-gradient-blue hover:opacity-90 text-white font-semibold shadow-lg transition-all duration-300">
+                <Button className="w-full h-11 bg-gradient-blue hover:opacity-90 text-white font-semibold shadow-sm transition-all duration-300">
                   Back to Sign In
                 </Button>
               </Link>
@@ -76,7 +75,7 @@ export default function ForgotPasswordPage() {
                   <AlertDescription>{error}</AlertDescription>
                 </Alert>
               )}
-              
+
               <div className="space-y-2">
                 <label htmlFor="email" className="text-sm font-semibold text-gray-700 dark:text-gray-200">
                   Email Address
@@ -84,7 +83,7 @@ export default function ForgotPasswordPage() {
                 <div className="relative">
                   <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
                   <Input
-                    id="email"
+                    id="email" autoComplete="email"
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -94,10 +93,10 @@ export default function ForgotPasswordPage() {
                   />
                 </div>
               </div>
-              
-              <Button 
-                type="submit" 
-                className="w-full h-11 bg-gradient-blue hover:opacity-90 text-white font-semibold shadow-lg hover:shadow-xl transition-all duration-300 btn-glow text-base" 
+
+              <Button
+                type="submit"
+                className="w-full h-11 bg-gradient-blue hover:opacity-90 text-white font-semibold shadow-sm hover:shadow-xl transition-all duration-300 btn-glow text-base"
                 disabled={isLoading}
               >
                 {isLoading ? (
