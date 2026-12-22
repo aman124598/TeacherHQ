@@ -70,7 +70,7 @@
     "mongoose": "latest",
     "next": "15.5.18",
     "next-themes": "^0.4.4",
-    "papaparse": "^5.5.3",
+    "papaparse": "^5.7.1",
     "pdf-parse": "^2.4.5",
     "react": "^18.3.1",
     "react-calendar": "^5.1.0",
