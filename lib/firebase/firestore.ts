@@ -1,5 +1,7 @@
+import { attendanceSummary, commitAttendance, type AttendanceEntry } from './attendance'
 import {
   getFirestore,
+  onSnapshot,
   collection,
   doc,
   getDoc,
@@ -169,11 +171,13 @@ export const createTask = async (task: Omit<TaskData, 'id' | 'createdAt'>) => {
   }
 };
 
-export const getTasksForUser = async (userId: string): Promise<TaskData[]> => {
+export const getTasksForUser = async (userId: string, organizationId?: string | null): Promise<TaskData[]> => {
   try {
     const db = getDb();
     const tasksRef = collection(db, 'tasks');
-    const q = query(tasksRef, where('assignedTo', 'in', [userId, 'all']));
+    const q = organizationId
+      ? query(tasksRef, where('organizationId', '==', organizationId), where('assignedTo', 'in', [userId, 'all']))
+      : query(tasksRef, where('assignedTo', '==', userId));
     const snapshot = await getDocs(q);
     return snapshot.docs.map(d => ({ id: d.id, ...d.data() } as TaskData));
   } catch (error) {
@@ -184,22 +188,18 @@ export const getTasksForUser = async (userId: string): Promise<TaskData[]> => {
 
 // --- Statistics ---
 
+export function watchAttendance(userId: string, onChange: (stats: ReturnType<typeof attendanceSummary>) => void, onError: (error: Error) => void) {
+  return onSnapshot(doc(getDb(), 'attendance', userId), snapshot => {
+    onChange(attendanceSummary(snapshot.data()))
+  }, onError)
+}
+
 export const getAttendanceStats = async (userId: string) => {
   try {
     const db = getDb();
     const docRef = doc(db, 'attendance', userId);
     const docSnap = await getDoc(docRef);
-
-    if (docSnap.exists()) {
-      return docSnap.data();
-    }
-
-    return {
-      present: 0,
-      absent: 0,
-      total: 0,
-      history: []
-    };
+    return attendanceSummary(docSnap.data());
   } catch (error) {
     console.error('Error fetching stats:', error);
     return null;
@@ -412,20 +412,7 @@ export const deleteTask = async (taskId: string) => {
 
 // --- Attendance Management ---
 
-export interface AttendanceEntry {
-  date: string;
-  timeIn: string;
-  timestamp: any;
-  status: string;
-  location?: {
-    latitude: number;
-    longitude: number;
-    distance: number;
-  } | null;
-  organizationId?: string | null;
-  branchId?: string | null;
-  departmentId?: string | null;
-}
+export type { AttendanceEntry } from './attendance'
 
 // Mark attendance directly from client (with authenticated user)
 export const markAttendance = async (
@@ -453,54 +440,15 @@ export const markAttendance = async (
       departmentId: departmentId || null,
     };
 
-    // Get or create user attendance document
-    const attendanceRef = doc(db, 'attendance', userId);
-    const attendanceDoc = await getDoc(attendanceRef);
-
-    if (attendanceDoc.exists()) {
-      const data = attendanceDoc.data();
-
-      // Check if already marked today
-      const todayEntry = data.records?.find((r: any) => r.date === dateStr);
-      if (todayEntry) {
-        return {
-          success: false,
-          message: 'Attendance already marked for today',
-          alreadyMarked: true,
-        };
-      }
-
-      // Update existing document with arrayUnion
-      const { arrayUnion } = await import('firebase/firestore');
-      await updateDoc(attendanceRef, {
-        records: arrayUnion(attendanceEntry),
-        lastMarked: Timestamp.now(),
-        presentDays: (data.presentDays || 0) + 1,
-        totalDays: (data.totalDays || 0) + 1,
-        updatedAt: Timestamp.now(),
-      });
-    } else {
-      // Create new document
-      await setDoc(attendanceRef, {
-        userId,
-        organizationId: organizationId || null,
-        branchId: branchId || null,
-        departmentId: departmentId || null,
-        records: [attendanceEntry],
-        presentDays: 1,
-        absentDays: 0,
-        totalDays: 1,
-        lastMarked: Timestamp.now(),
-        createdAt: Timestamp.now(),
-        updatedAt: Timestamp.now(),
-      });
+    if (!(await commitAttendance(db, userId, attendanceEntry))) {
+      return { success: false, message: 'Attendance already marked for today', alreadyMarked: true }
     }
 
-    // Log activity
+    // Log only the winning submission.
     await logActivity(userId, 'attendance_marked', {
       date: dateStr,
       time: timeStr,
-      location: location,
+      location: location ?? null,
     }, organizationId || undefined);
 
     return {

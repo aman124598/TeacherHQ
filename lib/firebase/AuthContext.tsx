@@ -20,6 +20,8 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   userData: null,
   organization: null,
+  currentBranch: null,
+  currentDepartment: null,
   loading: true,
   signOut: async () => {},
   refreshUserData: async () => {},

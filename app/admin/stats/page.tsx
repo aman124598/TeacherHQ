@@ -6,12 +6,13 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button"
 import { BarChart4, Users, Calendar, TrendingUp, ArrowLeft, RefreshCw, Loader2, Building2, Layers } from "lucide-react"
 import Link from "next/link"
+import { attendanceSummary } from "@/lib/firebase/attendance"
 import { getAttendanceStats, getUserById, getAllUsers, getAllAttendance } from "@/lib/firebase/firestore"
 import { UserData } from "@/lib/firebase/auth"
 import { useAuth } from "@/lib/firebase/AuthContext"
 
 function StatsContent() {
-  const searchParams = useSearchParams()
+  const userId = useSearchParams().get("userId")
   const { userData, organization, currentBranch, currentDepartment } = useAuth()
   const [loading, setLoading] = useState(true)
   const [user, setUser] = useState<UserData | null>(null)
@@ -81,11 +82,13 @@ function StatsContent() {
         // Calculate statistics
         let totalPresent = 0
         let totalAbsent = 0
-        let totalRecords = filteredAttendance.length
+        let totalRecords = 0
 
         filteredAttendance.forEach((record: any) => {
-          totalPresent += record.present || 0
-          totalAbsent += record.absent || 0
+          const summary = attendanceSummary(record)
+          totalPresent += summary.present
+          totalAbsent += summary.absent
+          totalRecords += summary.total
         })
 
         setGlobalStats({
@@ -102,7 +105,7 @@ function StatsContent() {
       setLoading(false)
     }
     loadData()
-  }, [organization?.id, userId])
+  }, [organization?.id, userId, userData?.organizationRole, userData?.branchId, userData?.departmentId])
 
   if (loading) {
     return (

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -99,9 +99,10 @@ export default function AdminAttendancePage() {
       setAttendance(attendanceData as any)
 
       // Flatten records for table display
+      const usersById = new Map(usersData.map(user => [user.uid, user]))
       const flattened: any[] = []
         ; (attendanceData as AttendanceRecord[]).forEach((att) => {
-          const user = usersData.find(u => u.uid === att.id)
+          const user = usersById.get(att.id)
           if (att.records && Array.isArray(att.records)) {
             att.records.forEach((record: any) => {
               flattened.push({
@@ -116,12 +117,8 @@ export default function AdminAttendancePage() {
         })
 
       // Sort by date descending
-      flattened.sort((a, b) => {
-        const dateA = new Date(a.date)
-        const dateB = new Date(b.date)
-        return dateB.getTime() - dateA.getTime()
-      })
-
+      flattened.sort((a, b) => b.date.localeCompare(a.date))
+      setPage(0)
       setFlattenedRecords(flattened)
     } catch (error) {
       console.error("Error loading data:", error)
@@ -135,7 +132,8 @@ export default function AdminAttendancePage() {
     setRefreshing(false)
   }
 
-  const getFilteredRecords = () => {
+  const [page, setPage] = useState(0)
+  const filteredRecords = useMemo(() => {
     return flattenedRecords.filter(record => {
       // Search filter
       const matchesSearch =
@@ -150,7 +148,7 @@ export default function AdminAttendancePage() {
         today.setHours(0, 0, 0, 0)
 
         if (dateFilter === "today") {
-          matchesDate = recordDate.toDateString() === today.toDateString()
+          matchesDate = record.date === new Date().toISOString().slice(0, 10)
         } else if (dateFilter === "week") {
           const weekAgo = new Date(today)
           weekAgo.setDate(weekAgo.getDate() - 7)
@@ -170,23 +168,18 @@ export default function AdminAttendancePage() {
 
       return matchesSearch && matchesDate && matchesStatus
     })
-  }
+  }, [flattenedRecords, searchTerm, dateFilter, statusFilter])
 
-  const filteredRecords = getFilteredRecords()
-
-  // Calculate stats
-  const todayRecords = flattenedRecords.filter(r => {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    return new Date(r.date).toDateString() === today.toDateString()
-  })
-
-  const stats = {
-    totalRecords: flattenedRecords.length,
-    todayCount: todayRecords.length,
-    presentToday: todayRecords.filter(r => r.status === 'present').length,
-    uniqueUsers: new Set(flattenedRecords.map(r => r.userId)).size,
-  }
+  const stats = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10)
+    const todayRecords = flattenedRecords.filter(r => r.date === today)
+    return {
+      totalRecords: flattenedRecords.length,
+      todayCount: todayRecords.length,
+      presentToday: todayRecords.filter(r => r.status === 'present').length,
+      uniqueUsers: new Set(flattenedRecords.map(r => r.userId)).size,
+    }
+  }, [flattenedRecords])
 
   const formatTime = (timeIn: string | undefined, timestamp: any) => {
     if (timeIn) return timeIn
@@ -297,11 +290,11 @@ export default function AdminAttendancePage() {
               <Input
                 placeholder="Search by name or email..."
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => { setPage(0); setSearchTerm(e.target.value) }}
                 className="pl-10"
               />
             </div>
-            <Select value={dateFilter} onValueChange={setDateFilter}>
+            <Select value={dateFilter} onValueChange={value => { setPage(0); setDateFilter(value) }}>
               <SelectTrigger className="w-full md:w-[180px]">
                 <Calendar className="h-4 w-4 mr-2" />
                 <SelectValue placeholder="Date Filter" />
@@ -313,7 +306,7 @@ export default function AdminAttendancePage() {
                 <SelectItem value="month">This Month</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Select value={statusFilter} onValueChange={value => { setPage(0); setStatusFilter(value) }}>
               <SelectTrigger className="w-full md:w-[180px]">
                 <Filter className="h-4 w-4 mr-2" />
                 <SelectValue placeholder="Status" />
@@ -362,7 +355,7 @@ export default function AdminAttendancePage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredRecords.slice(0, 50).map((record, index) => (
+                  {filteredRecords.slice(page * 50, (page + 1) * 50).map((record, index) => (
                     <TableRow key={`${record.userId}-${record.date}-${index}`} className="border-slate-200 dark:border-slate-700">
                       <TableCell>
                         <div className="flex items-center gap-3">
@@ -439,7 +432,9 @@ export default function AdminAttendancePage() {
               </Table>
               {filteredRecords.length > 50 && (
                 <div className="text-center py-4 text-sm text-muted-foreground">
-                  Showing first 50 records. Use filters to narrow down results.
+                  <Button variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
+                  <span className="mx-3">Page {page + 1} of {Math.ceil(filteredRecords.length / 50)}</span>
+                  <Button variant="outline" disabled={(page + 1) * 50 >= filteredRecords.length} onClick={() => setPage(page + 1)}>Next</Button>
                 </div>
               )}
             </div>

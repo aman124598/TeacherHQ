@@ -1,5 +1,7 @@
 "use client"
 
+import { watchAttendance } from "@/lib/firebase/firestore"
+import { attendanceSummary } from "@/lib/firebase/attendance"
 import dynamic from "next/dynamic"
 import { Badge } from "@/components/ui/badge"
 
@@ -45,7 +47,6 @@ export default function Dashboard() {
   const router = useRouter()
   const { user, userData, organization, currentBranch, currentDepartment, loading } = useAuth()
   const [isLocationVerified, setIsLocationVerified] = useState(false)
-  const [attendanceMarked, setAttendanceMarked] = useState(false)
   const [currentLocation, setCurrentLocation] = useState<any>(null)
   const [isWithinRange, setIsWithinRange] = useState(false)
   const [isMarkingAttendance, setIsMarkingAttendance] = useState(false)
@@ -60,10 +61,30 @@ export default function Dashboard() {
   // Check if dev account
   const isDevAccount = user?.email === DEV_EMAIL
 
-  // Attendance stats - only show for dev account or fetch real data
-  const attendanceStats = isDevAccount
-    ? { present: 15, absent: 3, total: 18, percentage: Math.round((15 / 18) * 100) }
-    : { present: 0, absent: 0, total: 0, percentage: 0 }
+  const [summary, setSummary] = useState<ReturnType<typeof attendanceSummary> | null>(null)
+  const [statsError, setStatsError] = useState(false)
+  const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10))
+  const attendanceStats = summary ?? attendanceSummary()
+  const attendanceMarked = attendanceStats.history.some(record => record.date === today)
+
+  useEffect(() => {
+    setSummary(null)
+    setStatsError(false)
+    setAttendanceStatus(null)
+    if (!user?.uid) return
+    return watchAttendance(user.uid, setSummary, () => setStatsError(true))
+  }, [user?.uid])
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const date = new Date().toISOString().slice(0, 10)
+      if (date !== today) {
+        setToday(date)
+        setAttendanceStatus(null)
+      }
+    }, 10000)
+    return () => clearInterval(timer)
+  }, [today])
 
   // Get display name from Firebase user
   const displayName = userData?.displayName || user?.displayName || "Teacher"
@@ -73,6 +94,8 @@ export default function Dashboard() {
   }, [])
 
   useEffect(() => {
+    let active = true
+    setUpcomingEvents([])
     async function loadUpcomingEvents() {
       if (!user?.uid) return
 
@@ -81,7 +104,7 @@ export default function Dashboard() {
 
         const [events, tasks] = await Promise.all([
           getUserEvents(user.uid),
-          getTasksForUser(user.uid),
+          getTasksForUser(user.uid, userData?.organizationId),
         ])
 
         const parsedEvents = events.map((event: any) => ({
@@ -108,14 +131,15 @@ export default function Dashboard() {
           .sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime())
           .slice(0, 3)
 
-        setUpcomingEvents(upcoming)
+        if (active) setUpcomingEvents(upcoming)
       } catch (error) {
         console.error("Error loading events:", error)
       }
     }
 
     loadUpcomingEvents()
-  }, [user?.uid])
+    return () => { active = false }
+  }, [user?.uid, userData?.organizationId])
 
   useEffect(() => {
     // 1. Check currentBranch (Campus-specific)
@@ -259,11 +283,7 @@ export default function Dashboard() {
         } : null
       )
 
-      if (result.success) {
-        setAttendanceMarked(true)
-        setAttendanceStatus("success")
-      } else if (result.alreadyMarked) {
-        setAttendanceMarked(true)
+      if (result.success || result.alreadyMarked) {
         setAttendanceStatus("success")
       } else {
         setAttendanceStatus("error")
@@ -394,7 +414,7 @@ export default function Dashboard() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {attendanceStats.total > 0 ? (
+              {statsError ? <p>Attendance unavailable. Reload to retry.</p> : !summary ? <p>Loading attendance...</p> : attendanceStats.total > 0 ? (
                 <div className="space-y-4">
                   <div className="flex justify-between items-center p-3 rounded-lg bg-green-50/50 dark:bg-slate-700/30">
                     <span className="text-sm font-medium">Present Days</span>

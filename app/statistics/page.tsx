@@ -8,26 +8,39 @@ import { Button } from "@/components/ui/button"
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
 import Papa from "papaparse"
+import { watchAttendance } from "@/lib/firebase/firestore"
+import { attendanceSummary } from "@/lib/firebase/attendance"
 import { useAuth } from "@/lib/firebase/AuthContext"
 
 export default function Statistics() {
-  const { user, userData, loading } = useAuth()
+  const { user, loading } = useAuth()
   const [isMounted, setIsMounted] = useState(false)
 
-  // Sample attendance data - in a real app, this would come from an API
-  const attendanceData = {
-    present: 15,
-    absent: 3,
-    leaveLeft: 12,
-    totalWorkingDays: 240,
-    totalLeaves: 15,
-    monthlyData: [
-      { month: "Jan", present: 20, absent: 2 },
-      { month: "Feb", present: 18, absent: 4 },
-      { month: "Mar", present: 22, absent: 0 },
-      { month: "Apr", present: 15, absent: 3 },
-    ],
+  const [summary, setSummary] = useState<ReturnType<typeof attendanceSummary> | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setSummary(null)
+    setFailed(false)
+    if (user) return watchAttendance(user.uid, setSummary, () => setFailed(true))
+  }, [user])
+
+  const stats = summary ?? attendanceSummary()
+  const months = new Map<string, { month: string, present: number, absent: number }>()
+  const days = new Map<string, string>()
+  for (const { date, status } of stats.history) {
+    if (!date || (status !== "present" && status !== "absent")) continue
+    days.set(date, status)
+    const month = date.slice(0, 7)
+    const row = months.get(month) ?? { month, present: 0, absent: 0 }
+    row[status]++
+    months.set(month, row)
   }
+  const attendanceData = { ...stats, monthlyData: Array.from(months.values()).sort((a, b) => a.month.localeCompare(b.month)) }
+  const now = new Date()
+  const monthKey = now.toISOString().slice(0, 7)
+  const first = new Date(monthKey + "-01T00:00:00Z").getUTCDay()
+  const length = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate()
+  const denominator = stats.total || 1
 
   useEffect(() => {
     setIsMounted(true)
@@ -47,9 +60,7 @@ export default function Statistics() {
       body: [
         ['Present Days', attendanceData.present],
         ['Absent Days', attendanceData.absent],
-        ['Total Allowed Leaves', attendanceData.totalLeaves],
-        ['Leaves Left', attendanceData.leaveLeft],
-        ['Attendance Rate', `${Math.round((attendanceData.present / (attendanceData.present + attendanceData.absent)) * 100)}%`]
+        ['Attendance Rate', `${Math.round((attendanceData.present / denominator) * 100)}%`]
       ],
     })
 
@@ -75,12 +86,14 @@ export default function Statistics() {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
+    URL.revokeObjectURL(url)
   }
 
   if (!isMounted) return null
 
   // Show loading state while auth is being determined
-  if (loading) {
+  if (failed || (!loading && !user)) return <p className="p-8">Statistics unavailable. Sign in or reload to retry.</p>
+  if (loading || !summary) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
@@ -107,7 +120,7 @@ export default function Statistics() {
         </div>
         
         <div className="flex gap-2">
-          <Button onClick={exportCSV} variant="outline" className="border-green-200 text-green-700 hover:bg-green-50">
+          <Button disabled={!months.size} onClick={exportCSV} variant="outline" className="border-green-200 text-green-700 hover:bg-green-50">
              <Download className="mr-2 h-4 w-4" /> Export CSV
           </Button>
           <Button onClick={exportPDF} className="bg-green-600 hover:bg-green-700">
@@ -126,7 +139,7 @@ export default function Statistics() {
             </div>
             <div className="text-3xl font-bold dark:text-white">{attendanceData.present}</div>
             <Progress
-              value={(attendanceData.present / (attendanceData.present + attendanceData.absent)) * 100}
+              value={(attendanceData.present / denominator) * 100}
               className="h-1.5 mt-2"
             />
           </CardContent>
@@ -140,7 +153,7 @@ export default function Statistics() {
             </div>
             <div className="text-3xl font-bold dark:text-white">{attendanceData.absent}</div>
             <Progress
-              value={(attendanceData.absent / (attendanceData.present + attendanceData.absent)) * 100}
+              value={(attendanceData.absent / denominator) * 100}
               className="h-1.5 mt-2 bg-red-100 dark:bg-red-900/30"
             />
           </CardContent>
@@ -153,7 +166,7 @@ export default function Statistics() {
               <Calendar className="h-5 w-5 text-blue-500" />
             </div>
             <div className="text-3xl font-bold dark:text-white">
-              {Math.round((attendanceData.present / (attendanceData.present + attendanceData.absent)) * 100)}%
+              {Math.round((attendanceData.present / denominator) * 100)}%
             </div>
             <div className="text-sm text-muted-foreground mt-2">
               {attendanceData.present} out of {attendanceData.present + attendanceData.absent} days
@@ -164,11 +177,11 @@ export default function Statistics() {
         <Card className="hover-card border-l-4 border-l-purple-500 dark:bg-slate-800/50 dark:border-slate-700">
           <CardContent className="pt-6">
             <div className="flex justify-between items-center mb-2">
-              <span className="text-sm font-medium text-muted-foreground">Leaves Left</span>
+              <span className="text-sm font-medium text-muted-foreground">Recorded Days</span>
               <Clock className="h-5 w-5 text-purple-500" />
             </div>
-            <div className="text-3xl font-bold dark:text-white">{attendanceData.leaveLeft}</div>
-            <div className="text-sm text-muted-foreground mt-2">Out of {attendanceData.totalLeaves} allowed</div>
+            <div className="text-3xl font-bold dark:text-white">{stats.total}</div>
+            <div className="text-sm text-muted-foreground mt-2">Across all months</div>
           </CardContent>
         </Card>
       </div>
@@ -180,6 +193,7 @@ export default function Statistics() {
           </CardHeader>
           <CardContent>
             <div className="space-y-6">
+              {!months.size && <p>No dated attendance records yet.</p>}
               {attendanceData.monthlyData.map((month, index) => (
                 <div key={index}>
                   <div className="flex justify-between items-center mb-2">
@@ -206,24 +220,19 @@ export default function Statistics() {
 
         <Card className="hover-card dark:bg-slate-800/50 dark:border-slate-700">
           <CardHeader>
-            <CardTitle className="dark:text-white">Monthly Calendar</CardTitle>
+            <CardTitle className="dark:text-white">Calendar for {monthKey} (UTC)</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-7 gap-2">
-              {Array.from({ length: 30 }, (_, i) => (
-                <div
-                  key={i}
-                  className={`h-10 rounded-md flex items-center justify-center text-sm font-medium ${
-                    i % 7 === 0 || i % 7 === 6
-                      ? "bg-gray-100 text-gray-400 dark:bg-slate-700 dark:text-slate-500" // Weekend
-                      : i % 3 === 0
-                        ? "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-400" // Absent
-                        : "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-400" // Present
-                  }`}
-                >
-                  {i + 1}
-                </div>
-              ))}
+              {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map(label => <span key={label} className="text-center">{label}</span>)}
+              {Array.from({ length }, (_, i) => {
+                const date = monthKey + "-" + String(i + 1).padStart(2, "0")
+                const status = days.get(date)
+                const color = status === "present" ? "bg-green-100 text-green-800" :
+                  status === "absent" ? "bg-red-100 text-red-800" : "bg-muted text-muted-foreground"
+                return <div key={date} title={status ?? "No record"} style={{ gridColumnStart: i ? undefined : first + 1 }}
+                  className={"h-10 rounded-md grid place-items-center text-sm " + color}>{i + 1}</div>
+              })}
             </div>
           </CardContent>
         </Card>
@@ -247,7 +256,7 @@ export default function Statistics() {
                 <div
                   className="bg-green-500 h-2.5 rounded-full"
                   style={{
-                    width: `${(attendanceData.present / (attendanceData.present + attendanceData.absent + attendanceData.leaveLeft)) * 100}%`,
+                    width: `${(attendanceData.present / denominator) * 100}%`,
                   }}
                 ></div>
               </div>
@@ -265,25 +274,7 @@ export default function Statistics() {
                 <div
                   className="bg-red-500 h-2.5 rounded-full"
                   style={{
-                    width: `${(attendanceData.absent / (attendanceData.present + attendanceData.absent + attendanceData.leaveLeft)) * 100}%`,
-                  }}
-                ></div>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="flex items-center dark:text-slate-200">
-                  <span className="w-3 h-3 bg-blue-500 rounded-full inline-block mr-2"></span>
-                  Leave Left
-                </span>
-                <span className="dark:text-white">{attendanceData.leaveLeft}</span>
-              </div>
-              <div className="w-full bg-gray-200 dark:bg-slate-700 rounded-full h-2.5">
-                <div
-                  className="bg-blue-500 h-2.5 rounded-full"
-                  style={{
-                    width: `${(attendanceData.leaveLeft / (attendanceData.present + attendanceData.absent + attendanceData.leaveLeft)) * 100}%`,
+                    width: `${(attendanceData.absent / denominator) * 100}%`,
                   }}
                 ></div>
               </div>

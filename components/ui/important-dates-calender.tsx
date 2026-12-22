@@ -393,7 +393,7 @@ export default function ImportantDatesCalendar() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <ReactCalendar
-              onChange={setValue}
+              onChange={date => { if (date instanceof Date) setValue(date) }}
               value={value}
               onClickDay={handleDateClick}
               tileContent={tileContent}

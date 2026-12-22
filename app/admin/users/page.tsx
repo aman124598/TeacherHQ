@@ -29,7 +29,7 @@ export default function ManageUsersPage() {
   const [editForm, setEditForm] = useState({
     displayName: "",
     email: "",
-    role: "",
+    role: "teacher" as UserData["role"],
     teacherId: "",
     department: "",
     branchId: "",
@@ -290,7 +290,7 @@ export default function ManageUsersPage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Role</Label>
-                <Select value={editForm.role} onValueChange={(val) => setEditForm({ ...editForm, role: val })}>
+                <Select value={editForm.role} onValueChange={(val) => setEditForm({ ...editForm, role: val === "admin" ? "admin" : "teacher" })}>
                   <SelectTrigger className="dark:bg-slate-900">
                     <SelectValue />
                   </SelectTrigger>

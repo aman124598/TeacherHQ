@@ -453,3 +453,18 @@ This project is licensed under the MIT License.
 **Made with ❤️ for Education**
 
 _Modernizing attendance tracking in educational institutions with security, multi-tenancy, and ease of use._
+
+
+## Concurrent attendance verification
+
+Use Node 22.18+ and a dedicated local Firestore emulator. With Java 21 and the standalone Firestore emulator JAR, start the emulator in one terminal.
+
+```sh
+java -jar cloud-firestore-emulator-v1.19.8.jar --host 127.0.0.1 --port 8585 --project_id demo-attendance
+```
+
+In another terminal run `npm run test:attendance`. The test connects only to loopback. Eight Firebase clients submit 116 check-ins across 102 synthetic user IDs, including concurrent retries against new and legacy documents. It reads each result from the emulator and checks counts, history and duplicate handling. Stop the emulator after testing.
+
+The test measures the transaction path only. It excludes authentication, location checks, activity logging, network latency to production and deployed access rules. Attendance dates use UTC. The current schema keeps history in a single document per user, and the admin table loads organization history before paging locally. Monitor document growth and read volume as history grows.
+
+Organization-wide tasks need an organizationId to appear on dashboards. Use the existing `npm run migrate:tasks:org:dry` script to review legacy tasks before any backfill.

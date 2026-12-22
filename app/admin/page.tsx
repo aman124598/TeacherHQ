@@ -24,7 +24,6 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true)
 
   const plan = getPlanDetails(organization?.plan || "free")
-  const usagePercentage = Math.min(100, (stats.totalUsers / plan.userLimit) * 100)
 
   useEffect(() => {
     async function loadStats() {
@@ -48,12 +47,12 @@ export default function AdminDashboard() {
         filteredUsers = users.filter(u => u.branchId === userData.branchId);
         filteredTeachers = teachers.filter(t => t.branchId === userData.branchId);
         const branchTeacherIds = new Set(filteredUsers.map(u => u.uid));
-        filteredTasks = tasks.filter(t => t.assignedTo === 'all' || branchTeacherIds.has(t.teacherId));
+        filteredTasks = tasks.filter(t => t.assignedTo === 'all' || branchTeacherIds.has(t.assignedTo));
       } else if (userData?.organizationRole === 'hod' && userData.departmentId) {
         filteredUsers = users.filter(u => u.departmentId === userData.departmentId);
         filteredTeachers = teachers.filter(t => t.departmentId === userData.departmentId);
         const deptTeacherIds = new Set(filteredUsers.map(u => u.uid));
-        filteredTasks = tasks.filter(t => t.assignedTo === 'all' || deptTeacherIds.has(t.teacherId));
+        filteredTasks = tasks.filter(t => t.assignedTo === 'all' || deptTeacherIds.has(t.assignedTo));
       }
 
       const pendingTasks = filteredTasks.filter(t => t.status === 'pending')
@@ -328,9 +327,9 @@ export default function AdminDashboard() {
               <div className="space-y-1">
                 <div className="flex justify-between text-xs">
                   <span>Staff Limit Usage</span>
-                  <span className="font-bold">{stats.totalUsers} / {getPlanDetails(organization?.plan).maxMembers === Infinity ? "∞" : getPlanDetails(organization?.plan).maxMembers}</span>
+                  <span className="font-bold">{stats.totalUsers} / {plan.maxMembers === Infinity ? "∞" : plan.maxMembers}</span>
                 </div>
-                <Progress value={(stats.totalUsers / getPlanDetails(organization?.plan).maxMembers) * 100} className="h-1.5" />
+                <Progress value={(stats.totalUsers / plan.maxMembers) * 100} className="h-1.5" />
               </div>
 
               <Button variant="outline" size="sm" className="w-full mt-2" asChild>
