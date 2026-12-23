@@ -36,3 +36,6 @@ summary { cursor:pointer; font-weight:600 }
   nav { order:3; width:100%; justify-content:space-around }
   .actions { font-size:.9rem }
 }
+
+.logo {display:flex;align-items:center;gap:10px}
+.logo::before {content:"";width:36px;height:36px;background:url(/favicon.svg) center/contain no-repeat}

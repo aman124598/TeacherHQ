@@ -1,5 +1,6 @@
 "use client"
 
+import { Brand } from "@/components/brand"
 import Campus from "@/components/campus"
 import type React from "react"
 import { useState } from "react"
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { AlertCircle, School, Mail, Lock, Eye, EyeOff, User, Building, IdCard } from "lucide-react"
+import { AlertCircle, Mail, Lock, Eye, EyeOff, User, Building, IdCard } from "lucide-react"
 import { signUpWithEmail, signInWithGoogle } from "@/lib/firebase/auth"
 import { useAuth } from "@/lib/firebase/AuthContext"
 
@@ -99,7 +100,7 @@ export default function SignUpPage() {
     <div className="grid min-h-screen bg-background md:grid-cols-2">
       <aside className="relative flex flex-col justify-between overflow-hidden bg-[#292664] p-6 pb-0 text-white md:p-0">
         <div className="pb-6 md:p-12 lg:p-16">
-          <Link href="/" className="text-2xl font-bold tracking-tight">TeacherHQ</Link>
+          <Link href="/" className="text-2xl font-bold tracking-tight"><Brand/></Link>
           <h1 className="mt-12 hidden max-w-md text-5xl font-semibold tracking-tight md:block">Join your teaching team.</h1>
         </div>
         <Campus className="absolute bottom-0 right-0 w-28 md:static md:w-full"/>

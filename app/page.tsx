@@ -1,5 +1,6 @@
 "use client"
 
+import { Brand } from "@/components/brand"
 import type React from "react"
 import Campus from "@/components/campus"
 import { useState } from "react"
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { AlertCircle, School, Mail, Lock, Eye, EyeOff } from "lucide-react"
+import { AlertCircle, Mail, Lock, Eye, EyeOff } from "lucide-react"
 import { signInWithEmail, signInWithGoogle } from "@/lib/firebase/auth"
 import { useAuth } from "@/lib/firebase/AuthContext"
 
@@ -18,6 +19,7 @@ export default function LoginPage() {
   const { loading: authLoading } = useAuth()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [capsLock, setCapsLock] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState("")
   const [isLoading, setIsLoading] = useState(false)
@@ -62,7 +64,7 @@ export default function LoginPage() {
 
   if (authLoading) {
     return <div role="status" className="grid min-h-screen place-items-center bg-[#292664] text-white">
-      <div className="flex animate-pulse items-center gap-3 text-2xl font-bold"><School /> TeacherHQ</div>
+      <div className="flex animate-pulse items-center gap-3 text-2xl font-bold"><Brand/></div>
     </div>
   }
 
@@ -70,7 +72,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex flex-col md:flex-row overflow-hidden">
       <aside className="relative flex flex-col justify-between overflow-hidden bg-[#292664] text-white md:w-1/2">
         <div className="p-6 md:p-12 lg:p-16">
-          <div className="flex items-center gap-3 text-2xl font-bold tracking-tight"><School /> TeacherHQ</div>
+          <div className="flex items-center gap-3 text-2xl font-bold tracking-tight"><Brand/></div>
           <h1 className="mt-10 hidden text-5xl font-semibold tracking-tight md:block lg:text-6xl">Your day on campus.</h1>
           <p className="mt-5 hidden max-w-sm text-lg text-indigo-100 md:block">Check in, plan your classes and keep track of attendance.</p>
         </div>
@@ -111,12 +113,12 @@ export default function LoginPage() {
 
               <div className="space-y-2">
                 <label htmlFor="password" className="text-sm font-semibold text-gray-700 dark:text-gray-200">
-                  Password
+                  Password {capsLock && <span role="status" className="ml-2 text-xs text-amber-700 dark:text-amber-300">Caps Lock is on</span>}
                 </label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
                   <Input
-                    id="password" autoComplete="current-password"
+                    id="password" onKeyUp={event => setCapsLock(event.getModifierState("CapsLock"))} onBlur={() => setCapsLock(false)} autoComplete="current-password"
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}

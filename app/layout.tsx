@@ -14,6 +14,7 @@ const inter = Inter({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
   title: "TeacherHQ",
+  icons: { icon: "/teacherhq.svg" },
   description: "Location-based attendance system for teachers",
   applicationName: "TeacherHQ"
 }

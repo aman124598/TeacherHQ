@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { BarChart4, Calendar, CheckCircle, Clock, XCircle, Download } from "lucide-react"
+import { ChevronLeft, ChevronRight, BarChart4, Calendar, CheckCircle, Clock, XCircle, Download } from "lucide-react"
 import { Progress } from "@/components/ui/progress"
 import { Button } from "@/components/ui/button"
 import jsPDF from "jspdf"
@@ -14,6 +14,8 @@ import { useAuth } from "@/lib/firebase/AuthContext"
 
 export default function Statistics() {
   const { user, loading } = useAuth()
+  const [offset, setOffset] = useState(0)
+  const [selected, setSelected] = useState("")
   const [isMounted, setIsMounted] = useState(false)
 
   const [summary, setSummary] = useState<ReturnType<typeof attendanceSummary> | null>(null)
@@ -36,7 +38,12 @@ export default function Statistics() {
     months.set(month, row)
   }
   const attendanceData = { ...stats, monthlyData: Array.from(months.values()).sort((a, b) => a.month.localeCompare(b.month)) }
-  const now = new Date()
+  const today = new Date()
+  const now = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + offset, 1))
+  function changeMonth(value: number) {
+    setSelected("")
+    setOffset(value)
+  }
   const monthKey = now.toISOString().slice(0, 7)
   const first = new Date(monthKey + "-01T00:00:00Z").getUTCDay()
   const length = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate()
@@ -220,7 +227,15 @@ export default function Statistics() {
 
         <Card className="bg-card">
           <CardHeader>
-            <CardTitle className="dark:text-white">Calendar for {monthKey} (UTC)</CardTitle>
+            <div className="flex items-center justify-between">
+              <Button size="icon" variant="outline" aria-label="Previous month" onClick={() => changeMonth(offset - 1)}><ChevronLeft/></Button>
+              <CardTitle aria-live="polite" className="text-base">{now.toLocaleDateString("en", {month:"long",year:"numeric",timeZone:"UTC"})}</CardTitle>
+              <Button size="icon" variant="outline" aria-label="Next month" disabled={!offset} onClick={() => changeMonth(offset + 1)}><ChevronRight/></Button>
+            </div>
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              {months.has(monthKey) ? "Select a day to see attendance (UTC)" : "No records this month (UTC)"}
+              {offset !== 0 && <Button variant="link" onClick={() => changeMonth(0)}>Today</Button>}
+            </div>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-7 gap-2">
@@ -230,9 +245,13 @@ export default function Statistics() {
                 const status = days.get(date)
                 const color = status === "present" ? "bg-green-100 text-green-800" :
                   status === "absent" ? "bg-red-100 text-red-800" : "bg-muted text-muted-foreground"
-                return <div key={date} title={status ?? "No record"} style={{ gridColumnStart: i ? undefined : first + 1 }}
-                  className={"h-10 rounded-md grid place-items-center text-sm " + color}>{i + 1}</div>
+                return <button aria-label={date + ", " + (status ?? "No record")} aria-pressed={selected === date} onClick={() => setSelected(date)} key={date} title={status ?? "No record"} style={{ gridColumnStart: i ? undefined : first + 1 }}
+                  className={"h-10 hover:brightness-95 aria-pressed:ring-2 aria-pressed:ring-primary rounded-md grid place-items-center text-sm " + color}>{i + 1}</button>
               })}
+            </div>
+            <div role="status" className="mt-4 flex justify-between rounded-xl bg-muted p-3 text-sm">
+              {selected ? <>{selected}<strong className="capitalize">{days.get(selected) ?? "No record"}</strong></> :
+                <><span>{months.get(monthKey)?.present ?? 0} present</span><span>{months.get(monthKey)?.absent ?? 0} absent</span></>}
             </div>
           </CardContent>
         </Card>

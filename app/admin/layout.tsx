@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { QuickJump } from "@/components/quick-jump"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { adminScope, canOpen } from "@/lib/admin-scope"
 import { useAuth } from "@/lib/firebase/AuthContext"
@@ -77,7 +78,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <header className="md:hidden h-16 bg-white dark:bg-slate-800 border-b dark:border-slate-700 flex items-center px-4 justify-between shrink-0">
           <Link href="/admin" className="font-semibold tracking-tight">TeacherHQ Admin</Link>
           <div className="flex items-center gap-2">
-            <ThemeToggle/>
+            <QuickJump scope={scope}/><ThemeToggle/>
             <Button
               variant="ghost"
               aria-label="Exit admin" size="icon"
@@ -105,7 +106,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <div className="flex items-center gap-2">
             <span className="text-sm text-muted-foreground">{organization?.name} / {scope.kind === "organization" ? "Administration" : scope.kind === "branch" ? "Branch overview" : "Department overview"}</span>
           </div>
-          <div className="flex items-center gap-3"><ThemeToggle/>
+          <div className="flex items-center gap-3"><QuickJump scope={scope}/><ThemeToggle/>
           <Button
             variant="outline"
             size="sm"

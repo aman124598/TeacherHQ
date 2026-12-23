@@ -1,5 +1,7 @@
 "use client"
 
+import { ArrowUpRight, ChevronDown as ExpandAgenda } from "lucide-react"
+
 import { watchAttendance, watchAssignedTasks, type TaskData } from "@/lib/firebase/firestore"
 import { attendanceSummary } from "@/lib/firebase/attendance"
 import dynamic from "next/dynamic"
@@ -390,8 +392,8 @@ export default function Dashboard() {
           </Card>
         </div>
         <nav aria-label="Teacher tools" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {tools.map(({title, href, Icon}) => <Link key={href} href={href} className="flex items-center gap-3 rounded-2xl border bg-card p-4 text-sm font-semibold transition hover:border-indigo-400 hover:shadow-sm">
-            <Icon size={20} className="shrink-0 text-indigo-600 dark:text-indigo-300"/>{title}
+          {tools.map(({title, href, Icon}) => <Link key={href} href={href} className="tool-link group flex items-center gap-2 rounded-2xl border bg-card p-3 md:p-4 text-sm font-semibold transition hover:border-indigo-400 hover:shadow-sm">
+            <span><Icon size={20}/></span>{title}<ArrowUpRight size={16} className="ml-auto hidden shrink-0 text-muted-foreground group-hover:text-primary lg:block"/>
           </Link>)}
         </nav>
         <div className="grid items-start gap-5 md:grid-cols-2">
@@ -405,6 +407,7 @@ export default function Dashboard() {
                   <span className="w-14 shrink-0 rounded-xl bg-muted py-2 text-center text-xs font-medium">{event.undated ? "Open" : event.date.toLocaleDateString(undefined,{month:"short",day:"numeric"})}</span>
                   <span className="min-w-0 flex-1 break-words text-sm font-medium">{event.overdue && <span className="mr-2 text-red-600">Overdue</span>}{event.title}</span>
                   <span className={"rounded-md px-2 py-1 text-xs " + getBadgeColor(event.type)}>{event.type || "Event"}</span>
+                  <ExpandAgenda size={18} className="shrink-0 text-muted-foreground"/>
                 </summary>
                 <p className="mt-3 whitespace-pre-line break-words text-sm text-muted-foreground">{event.description || (event.undated ? "No deadline" : event.date.toLocaleDateString(undefined,{dateStyle:"full"}))}</p>
               </details>)}

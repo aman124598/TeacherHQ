@@ -1,12 +1,15 @@
 "use client"
 
+import { Brand } from "@/components/brand"
 import { useState } from "react"
 import { adminScope } from "@/lib/admin-scope"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { LogOut, Menu, Home, Calendar, BarChart, FileText, School, Star, Shield, Building2, Users, Settings, Plane,  UserMinus, Loader2, User as UserIcon, ChevronDown } from "lucide-react"
+import { LogOut, Building2, Users, Settings, UserMinus, Loader2, User as UserIcon, ChevronDown } from "lucide-react"
+import { teacherLinks, adminEntry } from "./navigation"
+import { QuickJump } from "./quick-jump"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { useAuth } from "@/lib/firebase/AuthContext"
 import { removeMemberFromOrganization } from "@/lib/firebase/organizations"
@@ -85,31 +88,25 @@ export default function Header() {
   const photoURL = user?.photoURL
   const userInitial = displayName.charAt(0).toUpperCase()
 
-  const sections = [
-    { name: "Overview", href: "/dashboard", Icon: Home },
-    { name: "Schedule", href: "/schedule", Icon: Calendar },
-    { name: "Calendar", href: "/important-dates", Icon: Star },
-    { name: "Notes", href: "/notes", Icon: FileText },
-    { name: "Leave", href: "/leaves", Icon: Plane },
-    { name: "Reports", href: "/statistics", Icon: BarChart },
-  ]
-  if (adminScope(userData, organization)) sections.push({ name: "Admin", href: "/admin", Icon: Shield })
+  const scope = adminScope(userData, organization)
+  const sections = scope ? [...teacherLinks, adminEntry] : teacherLinks
 
   return (
-    <header className="sticky top-0 z-30 border-b bg-card">
+    <header className="workspace-bar sticky top-0 z-30 border-b bg-card">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 px-4 sm:px-8">
         <Link className="flex h-16 items-center gap-2 text-lg font-bold tracking-tight" href="/dashboard">
-          <span className="rounded-xl bg-indigo-700 p-2 text-white"><School size={20}/></span>TeacherHQ
+          <Brand/>
         </Link>
         <nav aria-label="Workspace" className="order-last flex w-full gap-1 overflow-x-auto pb-2 xl:order-none xl:w-auto xl:pb-0">
-          {sections.map(({ name, href, Icon }) => (
+          {sections.map(({ label: name, href, icon: Icon }) => (
             <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined}
               className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted aria-[current=page]:bg-accent aria-[current=page]:text-primary">
-              <Icon size={16}/>{name}
+              <Icon size={18}/>{name}
             </Link>
           ))}
         </nav>
         <div className="flex items-center gap-2">
+          <QuickJump scope={scope}/>
           <ThemeToggle />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -121,6 +118,7 @@ export default function Header() {
             <DropdownMenuContent align="end" className="w-64 p-2">
               <DropdownMenuLabel className="truncate">{displayName}</DropdownMenuLabel>
               <DropdownMenuItem asChild><Link href="/profile"><UserIcon/>My profile</Link></DropdownMenuItem>
+              {scope && <DropdownMenuItem asChild><Link href="/admin"><adminEntry.icon/>Administration</Link></DropdownMenuItem>}
               <DropdownMenuSeparator/>
               {canAccessOrganizationMenu ? <>
                 <DropdownMenuLabel className="truncate">{organization?.name}</DropdownMenuLabel>
