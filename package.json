@@ -17,7 +17,7 @@
     "cap:open:ios": "npx cap open ios"
   },
   "dependencies": {
-    "@capacitor-firebase/authentication": "^8.2.0",
+    "@capacitor-firebase/authentication": "^9.0.0",
     "@capacitor/android": "^8.0.0",
     "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^8.0.0",
@@ -62,7 +62,7 @@
     "cmdk": "1.0.4",
     "date-fns": "^3.6.0",
     "embla-carousel-react": "8.5.1",
-    "firebase": "^12.7.0",
+    "firebase": "^13.5.1",
     "firebase-admin": "^13.8.0",
     "input-otp": "1.4.1",
     "jspdf": "^4.2.1",
